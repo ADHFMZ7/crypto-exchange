@@ -30,6 +30,8 @@ type TradeService struct {
 	Stream *stream.Hub
 
 	SettlementChan chan models.LedgerEvent
+
+	stopped chan struct{}
 }
 
 func NewTradeService(userStore *stores.UserStore, walletStore *stores.WalletStore, tradeStore *stores.TradeStore, outboxStore *stores.OutboxStore, registry *market.Registry, SChan chan models.LedgerEvent, hub *stream.Hub) *TradeService {
@@ -43,9 +45,13 @@ func NewTradeService(userStore *stores.UserStore, walletStore *stores.WalletStor
 		MarketRegistry: registry,
 		SettlementChan: SChan,
 		Stream:         hub,
+		stopped:        make(chan struct{}),
 	}
 
-	go service.SettlementWorker()
+	go func() {
+		service.SettlementWorker()
+		close(service.stopped)
+	}()
 
 	return service
 }
@@ -62,6 +68,14 @@ func (service *TradeService) SettlementWorker() {
 	}
 
 	log.Println("settlement: worker stopped, no further events will be applied")
+}
+
+// Stop closes the settlement channel and waits until everything already on it
+// has been applied. The matching workers must be stopped first, since they
+// are what send on it.
+func (service *TradeService) Stop() {
+	close(service.SettlementChan)
+	<-service.stopped
 }
 
 // How hard to try before writing an event off. The delays are short because the

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/ADHFMZ7/crypto-exchange/internal/market"
@@ -29,6 +30,8 @@ type OrderService struct {
 	// Where book changes are announced. Optional: nil means nobody is
 	// listening, which is the normal state in tests.
 	Stream *stream.Hub
+
+	workers sync.WaitGroup
 }
 
 func NewOrderService(walletStore *stores.WalletStore, orderStore *stores.OrderStore,
@@ -66,7 +69,11 @@ func NewOrderService(walletStore *stores.WalletStore, orderStore *stores.OrderSt
 	}
 
 	for _, m := range registry.Markets() {
-		go service.StartWorker(channels[m.Symbol], m.Symbol)
+		service.workers.Add(1)
+		go func() {
+			defer service.workers.Done()
+			service.StartWorker(channels[m.Symbol], m.Symbol)
+		}()
 	}
 
 	return service
@@ -280,6 +287,15 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 		return 0, ctx.Err()
 	}
 
+}
+
+// Stop closes every market's queue and waits until each worker has matched
+// what was already queued. Nothing may send an order after it is called.
+func (service *OrderService) Stop() {
+	for _, queue := range service.RQueues {
+		close(queue)
+	}
+	service.workers.Wait()
 }
 
 // How long to spend releasing an order the client abandoned. Short: the caller
