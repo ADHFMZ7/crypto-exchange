@@ -21,13 +21,14 @@ type OrderStore struct {
 //
 // filled_quantity reads 0 for every row until the matching engine reports
 // fills. That is accurate rather than a placeholder — nothing can fill yet.
-func (store *OrderStore) GetByUserID(ctx context.Context, userID int64) (*models.Orders, error) {
+func (store *OrderStore) GetByUserID(ctx context.Context, userID int64, limit int) (*models.Orders, error) {
 	rows, err := store.pool.Query(ctx, `
 		SELECT id, market, side, quantity, filled_quantity, price_each, status, created_at
 		FROM orders
 		WHERE user_id = $1
 		ORDER BY created_at DESC, id DESC
-	`, userID)
+		LIMIT $2
+	`, userID, limit)
 	if err != nil {
 		return nil, err
 	}

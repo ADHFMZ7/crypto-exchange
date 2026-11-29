@@ -745,3 +745,23 @@ func TestDepthOverRestAndTheFeedAgree(t *testing.T) {
 		t.Fatalf("REST and the feed disagree:\n  rest   %+v\n  stream %+v", rest, streamed)
 	}
 }
+
+func TestOrderListIsBounded(t *testing.T) {
+	a := newAPI(t)
+	token := a.account("lister@test", 0, 0)
+
+	for i := 0; i < 3; i++ {
+		a.expect(a.do(http.MethodPost, "/orders", token, map[string]any{
+			"market": "BTC-USD", "side": "buy", "quantity": 1_000, "price": 100 + i,
+		}), http.StatusAccepted, "place")
+	}
+
+	rec := a.do(http.MethodGet, "/orders?limit=2", token, nil)
+	a.expect(rec, http.StatusOK, "GET /orders?limit=2")
+
+	var orders models.Orders
+	a.decode(rec, &orders)
+	if len(orders.Orders) != 2 || orders.Orders[0].PriceEach != 102 {
+		t.Fatalf("orders = %+v, want the newest two", orders.Orders)
+	}
+}

@@ -290,7 +290,7 @@ func (service *TradeService) releaseCancelled(ctx context.Context, eventID int64
 	return err
 }
 
-// Default and maximum page sizes for the trade feeds. A caller asking for
+// Default and maximum page sizes for the trade and order feeds. A caller asking for
 // nothing sensible gets the default rather than an error, and no caller can ask
 // for an unbounded scan.
 const (

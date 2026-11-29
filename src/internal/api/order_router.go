@@ -101,7 +101,7 @@ func (router *OrderRouter) GetOrders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orders, err := router.Services.Orders.GetOrdersByID(ctx, userID)
+	orders, err := router.Services.Orders.GetOrdersByID(ctx, userID, limitParam(r))
 	if err != nil {
 		// A failed read is the server's problem, not a malformed request —
 		// there is nothing in a GET with no parameters for the client to fix.
