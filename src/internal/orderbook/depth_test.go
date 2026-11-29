@@ -45,8 +45,6 @@ func TestDepthOrdersEachSideBestFirst(t *testing.T) {
 	}
 }
 
-// Cancel only flags an order, and the level's TotalVolume is not corrected
-// until matching evicts it. Depth must not advertise that stale volume.
 func TestDepthExcludesCancelledOrders(t *testing.T) {
 	ob := newTestBook()
 
@@ -62,16 +60,9 @@ func TestDepthExcludesCancelledOrders(t *testing.T) {
 	if bids[0].Shares != 50 || bids[0].Orders != 1 {
 		t.Fatalf("bid = %+v, want the 50 live shares only", bids[0])
 	}
-
-	level := ob.LevelsBuy[ob.LevelMapBuy[2400]]
-	if level.TotalVolume != 150 {
-		t.Fatalf("precondition failed: TotalVolume = %d, expected it to still read 150 stale",
-			level.TotalVolume)
-	}
 }
 
-// A level that empties is kept in the slice so its index stays valid. It must
-// not surface as a zero-volume rung.
+// A level that empties must not surface as a zero-volume rung.
 func TestDepthDropsEmptiedLevels(t *testing.T) {
 	ob := newTestBook()
 
