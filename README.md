@@ -69,6 +69,54 @@ market channel ──► matching worker · one goroutine per market, owns the b
 - Every amount is an integer. Satoshis, lamports, cents, etc..
 - `POST /orders` and `DELETE /orders/{id}` return 202. The worker owns the book, so you're queued. poll `GET /orders`.
 
+## Numbers
+
+Apple M1, Go 1.24.3, Postgres 14 on the same machine.
+
+The engine alone — no HTTP, no Postgres. Depth is resting orders per side,
+spread over 200 price levels:
+
+```bash
+cd src && go test ./internal/orderbook/ -run '^$' -bench . -benchtime 2s
+```
+
+| | depth 100 | depth 10,000 | allocs |
+|---|---|---|---|
+| Rest an order that can't match | 145 ns | 154 ns | 1 |
+| Cross and fill one resting order | 245 ns | 194 ns | 2–4 |
+| Cancel | 6.2 ns | 9.2 ns | 0 |
+| `Depth(10)` snapshot | 1.5 µs | 34.5 µs | 8 |
+
+Matching and cancellation are flat in book size: the heap answers the touch in
+O(1), and cancel is a map lookup and a flag. `Depth` is not — it recounts every
+live order at every level before applying the limit, so it costs the whole book
+to publish ten levels of it, on the matching worker's own goroutine. At one
+snapshot per 250 ms that is noise today. It stops being noise on a deep book.
+
+End to end, through HTTP and settlement:
+
+```bash
+python3 scripts/market_sim.py --quiet
+```
+
+| | |
+|---|---|
+| 202 → fill readable over `GET /markets/{symbol}/trades` | ~11 ms |
+
+That is two sequential Postgres commits — the `ledger_events` append, then the
+settlement transaction — plus the channel hops either side of them. The engine's
+200-odd nanoseconds are not in the number in any meaningful sense.
+
+The same run asserts what the ledger owes: roster balances per currency before
+and after must be identical, since trading moves money between accounts and
+never mints it.
+
+**The orders/sec figure the simulator prints is a client limit, not a server
+one** — `urllib` opens a fresh connection per request. Measured separately with
+a keep-alive Go client, intake is 0.32 ms unloaded and saturates near 8,400
+orders/s, at eight concurrent requests. Raising `pool_max_conns` past the
+default of `NumCPU` lowers throughput and wrecks the tail.
+
 ## API
 
 `*` needs `Authorization: Bearer <jwt>`.
