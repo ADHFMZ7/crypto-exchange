@@ -146,19 +146,54 @@ func TestSignupAndLogin(t *testing.T) {
 	}), http.StatusCreated, "signup")
 
 	// The same address twice is a conflict, not a second account.
-	if rec := a.do(http.MethodPost, "/users", "", map[string]string{
+	a.expect(a.do(http.MethodPost, "/users", "", map[string]string{
 		"email": "new@test", "fullname": "New", "password": "integration-password",
-	}); rec.Code < 400 {
-		t.Errorf("signing up twice = %d, want a failure", rec.Code)
-	}
+	}), http.StatusConflict, "signing up twice")
 
-	a.expect(a.do(http.MethodPost, "/auth/login", "", map[string]string{
+	wrongPassword := a.do(http.MethodPost, "/auth/login", "", map[string]string{
 		"email": "new@test", "password": "wrong",
-	}), http.StatusUnauthorized, "login with the wrong password")
+	})
+	a.expect(wrongPassword, http.StatusUnauthorized, "login with the wrong password")
 
-	a.expect(a.do(http.MethodPost, "/auth/login", "", map[string]string{
+	nobody := a.do(http.MethodPost, "/auth/login", "", map[string]string{
 		"email": "nobody@test", "password": "integration-password",
-	}), http.StatusUnauthorized, "login as nobody")
+	})
+	a.expect(nobody, http.StatusUnauthorized, "login as nobody")
+
+	// Otherwise the response says which addresses have accounts.
+	if wrongPassword.Body.String() != nobody.Body.String() {
+		t.Errorf("wrong password says %q but unknown email says %q",
+			wrongPassword.Body.String(), nobody.Body.String())
+	}
+}
+
+func TestSignupIsValidated(t *testing.T) {
+	a := newAPI(t)
+
+	for name, body := range map[string]map[string]string{
+		"no @ in email":      {"email": "nobody", "fullname": "N", "password": "integration-password"},
+		"blank name":         {"email": "n@test", "fullname": " ", "password": "integration-password"},
+		"short password":     {"email": "n@test", "fullname": "N", "password": "short"},
+		"over bcrypt's 72 B": {"email": "n@test", "fullname": "N", "password": strings.Repeat("x", 73)},
+	} {
+		a.expect(a.do(http.MethodPost, "/users", "", body), http.StatusBadRequest, name)
+	}
+}
+
+// The account and its starting balance are one statement, so a new account
+// always has its 10,000.00 USD.
+func TestSignupFundsTheNewAccount(t *testing.T) {
+	a := newAPI(t)
+	token := a.account("funded@test", 0, 0)
+
+	rec := a.do(http.MethodGet, "/wallets/me", token, nil)
+	a.expect(rec, http.StatusOK, "GET /wallets/me")
+
+	var wallet models.Wallet
+	a.decode(rec, &wallet)
+	if len(wallet.Balances) != 1 || wallet.Balances[0].Currency != "USD" || wallet.Balances[0].Available != 1_000_000 {
+		t.Fatalf("new wallet = %+v, want 1,000,000 USD cents", wallet.Balances)
+	}
 }
 
 func TestWalletReadsAndDeposits(t *testing.T) {
@@ -229,20 +264,27 @@ func TestPlacingAnInvalidOrderIsRefused(t *testing.T) {
 	cases := []struct {
 		name string
 		body map[string]any
+		want int
 	}{
-		{"no market", map[string]any{"side": "buy", "quantity": 1, "price": 1}},
-		{"unknown market", map[string]any{"market": "NOPE-USD", "side": "buy", "quantity": 1, "price": 1}},
-		{"unknown side", map[string]any{"market": "BTC-USD", "side": "up", "quantity": 1, "price": 1}},
-		{"zero quantity", map[string]any{"market": "BTC-USD", "side": "buy", "quantity": 0, "price": 1}},
-		{"negative price", map[string]any{"market": "BTC-USD", "side": "buy", "quantity": 1, "price": -1}},
+		{"no market", map[string]any{"side": "buy", "quantity": 1, "price": 1}, http.StatusBadRequest},
+		{"unknown market", map[string]any{"market": "NOPE-USD", "side": "buy", "quantity": 1, "price": 1}, http.StatusNotFound},
+		{"unknown side", map[string]any{"market": "BTC-USD", "side": "up", "quantity": 1, "price": 1}, http.StatusBadRequest},
+		{"zero quantity", map[string]any{"market": "BTC-USD", "side": "buy", "quantity": 0, "price": 1}, http.StatusBadRequest},
+		{"negative price", map[string]any{"market": "BTC-USD", "side": "buy", "quantity": 1, "price": -1}, http.StatusBadRequest},
 		{"unaffordable", map[string]any{
-			"market": "BTC-USD", "side": "buy", "quantity": 100_000_000, "price": 99_999_999}},
+			"market": "BTC-USD", "side": "buy", "quantity": 100_000_000, "price": 99_999_999}, http.StatusUnprocessableEntity},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if rec := a.do(http.MethodPost, "/orders", token, tc.body); rec.Code < 400 {
-				t.Fatalf("= %d, want a refusal", rec.Code)
+			rec := a.do(http.MethodPost, "/orders", token, tc.body)
+			a.expect(rec, tc.want, tc.name)
+
+			// Every error is JSON with a message, so the frontend can show it.
+			var body struct{ Error string }
+			a.decode(rec, &body)
+			if body.Error == "" {
+				t.Errorf("error body %q has no message", rec.Body.String())
 			}
 		})
 	}

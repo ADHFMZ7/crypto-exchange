@@ -97,7 +97,7 @@ func (router *OrderRouter) GetOrders(w http.ResponseWriter, r *http.Request) {
 
 	userID, ok := auth.UserIDFromContext(ctx)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -114,44 +114,48 @@ func (router *OrderRouter) GetOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (router *OrderRouter) CreateOrder(w http.ResponseWriter, r *http.Request) {
-	// POST /trades - Create a new trade
+	// POST /orders - place a limit order
 	// Responses:
-	// 202 Accepted - Trade request submitted successfully
+	// 202 Accepted - order queued for the book
 	// 400 Bad Request - invalid request payload
 	// 401 Unauthorized - user not authenticated
 	// 404 Not Found - unknown market
-	// 503 Service Unavailable - trade queue is full
+	// 422 Unprocessable Entity - insufficient funds
 
 	ctx := r.Context()
 
 	userID, ok := auth.UserIDFromContext(ctx)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
-	var payload struct {
-		Market   string `json:"market"`
-		Side     string `json:"side"`
-		Quantity int64  `json:"quantity"`
-		Price    int64  `json:"price"`
-	}
-
+	var payload services.OrderReq
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
 	if payload.Market == "" {
-		http.Error(w, "market is required", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "market is required")
 		return
 	}
 
 	orderID, err := router.Services.Orders.CreateOrder(ctx, userID, payload)
-	if err != nil {
-		// handleTradeError(w, err)
-		// TODO: Improve errors here
-		http.Error(w, "Failed to place order", http.StatusBadRequest)
+	switch {
+	case err == nil:
+	case errors.Is(err, market.ErrInvalidSide), errors.Is(err, market.ErrNotPositive),
+		errors.Is(err, market.ErrOverflow):
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	case errors.Is(err, services.ErrUnknownMarket):
+		writeError(w, http.StatusNotFound, "unknown market")
+		return
+	case errors.Is(err, stores.ErrInsufficientFunds):
+		writeError(w, http.StatusUnprocessableEntity, "insufficient funds")
+		return
+	default:
+		writeError(w, http.StatusInternalServerError, "could not place order")
 		return
 	}
 

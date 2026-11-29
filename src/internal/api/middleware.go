@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/ADHFMZ7/crypto-exchange/internal/auth"
@@ -18,17 +17,11 @@ func Authenticate(next http.Handler) http.Handler {
 	// success, injects the user id into the request context under the key
 	// `user_id`.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth_header := r.Header.Get("Authorization")
-		if auth_header == "" {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-		uid, ok := auth.ValidateJWT(auth_header)
+		uid, ok := auth.ValidateJWT(r.Header.Get("Authorization"))
 		if !ok {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		fmt.Println("Authenticated user ID:", uid)
 		ctx := context.WithValue(r.Context(), auth.CtxUserKey{}, uid)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

@@ -35,29 +35,22 @@ func (router *WalletRouter) Register(mux *http.ServeMux) {
 	)
 }
 
-// Handlers below here
-func (router *WalletRouter) GetWalletByUserID(w http.ResponseWriter, r *http.Request) {
-	//
-}
-
 func (router *WalletRouter) GetWalletSelf(w http.ResponseWriter, r *http.Request) {
 	// GET /wallets/me - get wallet of authenticated user
 	// Responses:
 	// 200 OK - wallet retrieved successfully
 	// 401 Unauthorized - user not authenticated
-	// 404 Not Found - wallet not found
 
 	ctx := r.Context()
-	userID, ok := r.Context().Value(auth.CtxUserKey{}).(int64)
-
+	userID, ok := auth.UserIDFromContext(ctx)
 	if !ok {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
 	wallet, err := router.Services.Wallets.GetWalletByUserID(ctx, userID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		writeError(w, http.StatusInternalServerError, "could not load wallet")
 		return
 	}
 
@@ -66,44 +59,43 @@ func (router *WalletRouter) GetWalletSelf(w http.ResponseWriter, r *http.Request
 
 // TODO: We should probably do this as a transaction later
 func (router *WalletRouter) DepositToWallet(w http.ResponseWriter, r *http.Request) {
-	// PATCH /wallets/me - get wallet of authenticated user
+	// PATCH /wallets/me - apply a signed delta to one balance
 	// Responses:
-	// 200 OK - wallet retrieved successfully
+	// 200 OK - balance updated
+	// 400 Bad Request - invalid request payload
 	// 401 Unauthorized - user not authenticated
-	// 404 Not Found - wallet not found
+	// 404 Not Found - unknown currency
+	// 422 Unprocessable Entity - insufficient funds
 
 	ctx := r.Context()
-	userID, ok := ctx.Value(auth.CtxUserKey{}).(int64)
+	userID, ok := auth.UserIDFromContext(ctx)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
 	var wallet models.BalanceChange
-
-	err := json.NewDecoder(r.Body).Decode(&wallet)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&wallet); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
 	if wallet.Currency == "" {
-		http.Error(w, "currency is required", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "currency is required")
 		return
 	}
 
-	err = router.Services.Wallets.DepositToWallet(ctx, userID, wallet.Currency, wallet.Amount)
-	if err != nil {
-		switch {
-		case errors.Is(err, services.ErrUnknownCurrency):
-			http.Error(w, err.Error(), http.StatusNotFound)
-		case errors.Is(err, stores.ErrInsufficientFunds):
-			// The request is well formed; the account just cannot cover it.
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-		default:
-			http.Error(w, err.Error(), http.StatusBadRequest)
-		}
-		return
+	err := router.Services.Wallets.DepositToWallet(ctx, userID, wallet.Currency, wallet.Amount)
+	switch {
+	case err == nil:
+	case errors.Is(err, services.ErrUnknownCurrency):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, services.ErrZeroAmount):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, stores.ErrInsufficientFunds):
+		writeError(w, http.StatusUnprocessableEntity, "insufficient funds")
+	default:
+		writeError(w, http.StatusInternalServerError, "could not update balance")
 	}
 
 	// For now we just return success, but later we will return tx id.

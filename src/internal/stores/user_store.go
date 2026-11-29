@@ -2,30 +2,48 @@ package stores
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ADHFMZ7/crypto-exchange/internal/models"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// ErrEmailTaken is returned when an account already uses the address.
+var ErrEmailTaken = errors.New("email already registered")
 
 type UserStore struct {
 	db *pgxpool.Pool
 }
 
-func (store *UserStore) CreateUser(ctx context.Context, fullname, email, hashed_password string) (*models.User, error) {
+// CreateUser inserts the account and its starting balance in one statement,
+// so there is never an account without the money it was promised.
+func (store *UserStore) CreateUser(ctx context.Context, fullname, email, hashed_password string,
+	currency string, startingBalance int64) (*models.User, error) {
 
 	var user models.User
 
-	err := store.db.QueryRow(ctx,
-		`INSERT INTO users (fullname, email, hashed_password) VALUES ($1, $2, $3) RETURNING id, fullname, email`,
-		fullname,
-		email,
-		hashed_password,
+	err := store.db.QueryRow(ctx, `
+		WITH created AS (
+			INSERT INTO users (fullname, email, hashed_password)
+			VALUES ($1, $2, $3)
+			RETURNING id, fullname, email
+		), funded AS (
+			INSERT INTO balances (user_id, currency, available)
+			SELECT id, $4, $5 FROM created
+		)
+		SELECT id, fullname, email FROM created
+	`, fullname, email, hashed_password, currency, startingBalance,
 	).Scan(&user.ID, &user.Fullname, &user.Email)
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return nil, ErrEmailTaken
+	}
 	if err != nil {
 		return nil, err
 	}
-
-	return &user, err
+	return &user, nil
 }
 
 func (store *UserStore) GetByID(ctx context.Context, id int64) (*models.User, error) {
@@ -54,16 +72,4 @@ func (store *UserStore) GetByEmail(ctx context.Context, email string) (*models.U
 	}
 
 	return &user, nil
-}
-
-func (store *UserStore) GiveBalance(ctx context.Context, userID int64, currency string, amount int64) error {
-	// Give new user a starting balance
-
-	_, err := store.db.Exec(ctx,
-		`INSERT INTO balances (user_id, currency, available) VALUES ($1, $2, $3)`,
-		userID,
-		currency,
-		amount, // in cents
-	)
-	return err
 }

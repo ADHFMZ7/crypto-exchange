@@ -14,7 +14,7 @@ type Market struct {
 var (
 	ErrNotPositive = errors.New("quantity and price must be positive")
 	ErrOverflow    = errors.New("order notional overflows int64")
-	ErrInvalidSide = errors.New("Invalid Side")
+	ErrInvalidSide = errors.New("side must be buy or sell")
 )
 
 type rounding int

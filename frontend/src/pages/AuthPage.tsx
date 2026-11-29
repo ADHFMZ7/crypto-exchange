@@ -74,6 +74,8 @@ export const AuthPage: React.FC<{ mode?: AuthMode }> = ({ mode = "login" }) => {
           <input
             type="password"
             required
+            // The API refuses signups under 8 bytes; say so before the round trip.
+            minLength={formMode === "signup" ? 8 : undefined}
             value={password}
             placeholder="••••••••"
             onChange={(e) => setPassword(e.target.value)}

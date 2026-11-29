@@ -221,7 +221,7 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 
 	m, ok := service.Registry.BySymbol(payload.Market)
 	if !ok {
-		return 0, errors.New("Market does not exist")
+		return 0, ErrUnknownMarket
 	}
 
 	// BTC-USD
@@ -244,7 +244,7 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 
 	req_chan, ok := service.RQueues[m.Symbol]
 	if !ok {
-		return 0, errors.New("Channel does not exist")
+		return 0, ErrUnknownMarket
 	}
 
 	order_id, err := service.WalletStore.PlaceOrder(ctx, userID, currency.Code, amount, payload.Quantity, payload.Price, payload.Side, m.Symbol)

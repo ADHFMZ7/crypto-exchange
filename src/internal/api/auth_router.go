@@ -50,34 +50,26 @@ func (router *AuthRouter) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	var user models.UserAuth
 	ctx := r.Context()
 
-	err := json.NewDecoder(r.Body).Decode(&user)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	// validate email and password
+	// An unknown email and a wrong password answer alike, so the response
+	// does not reveal which addresses have accounts.
 	storedUser, err := router.Services.Users.GetUserByEmail(ctx, user.Email)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusUnauthorized)
-		return
-	}
-	// Check password
-	valid := auth.CheckPasswordHash(user.Password, storedUser.Password)
-	if !valid {
-		http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+	if err != nil || !auth.CheckPasswordHash(user.Password, storedUser.Password) {
+		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 
 	token, err := auth.GenerateJWT(strconv.Itoa(int(storedUser.ID)), 0)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "could not sign in")
 		return
 	}
 
-	// Return token to user
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"token": token})
+	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
 func (router *AuthRouter) LogoutHandler(w http.ResponseWriter, r *http.Request) {
