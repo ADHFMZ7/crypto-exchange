@@ -44,12 +44,36 @@ func (m *Market) notional(quantity, price int64, mode rounding) (int64, error) {
 	return quotient.Int64(), nil
 }
 
-// FillNotional reports the quote amount that changes hands for one fill.
+// FillCost reports the quote amount that changes hands for one fill of a buy
+// order, given prior: the unscaled quantity × price of that order's earlier
+// fills.
 //
-// Rounded up, the same direction Spends locked at, so the amounts settlement
-// releases can never add up to more than the buyer had locked.
-func (m *Market) FillNotional(quantity, price int64) (int64, error) {
-	return m.notional(quantity, price, roundUp)
+// Rounding each fill up on its own lets the parts add up to more than the lock.
+// Charging the difference between the rounded-up totals before and after this
+// fill instead sums to ceil(total / scale), which never exceeds what Spends
+// locked, because every fill price is at or below the buyer's limit.
+func (m *Market) FillCost(prior *big.Int, quantity, price int64) (int64, error) {
+	if quantity <= 0 || price <= 0 || prior.Sign() < 0 {
+		return 0, ErrNotPositive
+	}
+
+	scale := big.NewInt(m.Base.Scale())
+	after := new(big.Int).Mul(big.NewInt(quantity), big.NewInt(price))
+	after.Add(after, prior)
+
+	cost := new(big.Int).Sub(ceilDiv(after, scale), ceilDiv(prior, scale))
+	if !cost.IsInt64() {
+		return 0, ErrOverflow
+	}
+	return cost.Int64(), nil
+}
+
+func ceilDiv(n, d *big.Int) *big.Int {
+	quotient, remainder := new(big.Int).QuoRem(n, d, new(big.Int))
+	if remainder.Sign() > 0 {
+		quotient.Add(quotient, big.NewInt(1))
+	}
+	return quotient
 }
 
 // Locks reports which currency a side's funds are held in while an order rests.

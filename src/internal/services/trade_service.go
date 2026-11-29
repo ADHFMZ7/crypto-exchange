@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math/big"
 	"strings"
 	"time"
 
@@ -221,12 +222,11 @@ func (service *TradeService) settleFill(ctx context.Context, eventID int64, trad
 		return fmt.Errorf("%w: %q", ErrUnknownMarket, trade.Market)
 	}
 
-	quoteAmount, err := m.FillNotional(trade.Quantity, trade.Price)
-	if err != nil {
-		return fmt.Errorf("notional: %w", err)
+	cost := func(prior *big.Int) (int64, error) {
+		return m.FillCost(prior, trade.Quantity, trade.Price)
 	}
 
-	tradeID, err := service.TradeStore.Settle(ctx, eventID, trade, m.Base.Code, m.Quote.Code, quoteAmount)
+	tradeID, err := service.TradeStore.Settle(ctx, eventID, trade, m.Base.Code, m.Quote.Code, cost)
 	if err != nil {
 		return fmt.Errorf("settle: %w", err)
 	}
