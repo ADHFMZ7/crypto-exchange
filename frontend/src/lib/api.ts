@@ -66,8 +66,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!res.ok) {
-    // The Go handlers use http.Error, so failures are text/plain, not JSON.
-    const detail = (await res.text()).trim();
+    // The API answers {"error": "..."}. Anything else — a proxy's HTML page,
+    // say — is shown as text rather than lost.
+    const text = (await res.text()).trim();
+    let detail = text;
+    try {
+      detail = (JSON.parse(text) as { error?: string }).error ?? text;
+    } catch {
+      // not JSON
+    }
     throw new ApiError(res.status, detail || `${method} ${path} failed with ${res.status}`);
   }
 
@@ -145,7 +152,8 @@ export const api = {
   ) => request<OrderAck>("/orders", { method: "POST", token, body: payload }),
 
   /** GET /orders — the caller's own orders, newest first. */
-  getOrders: (token: string) => request<OrdersResponse>("/orders", { token }),
+  // 500 is the API's ceiling; it defaults to the newest 50.
+  getOrders: (token: string) => request<OrdersResponse>("/orders?limit=500", { token }),
 
   /**
    * DELETE /orders/{id} — stop matching a resting order and release its lock.

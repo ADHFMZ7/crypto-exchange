@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/ADHFMZ7/crypto-exchange/internal/models"
@@ -21,17 +22,18 @@ var ErrNoBalance = errors.New("settlement: no balance row to debit")
 
 // Settle records a trade and moves everything it implies, in one transaction.
 //
-// quoteAmount is passed in rather than derived here: turning quantity and price
-// into money needs the base exponent and a rounding direction, and both already
-// live in market.notional. Recomputing it in SQL would put the rounding rule in
-// a second place.
+// cost turns the buy order's prior notional into this fill's quote amount. It
+// is passed in rather than derived here: turning quantity and price into money
+// needs the base exponent and a rounding rule, and both already live in
+// market.FillCost. The prior notional is read here, under the order's row lock,
+// so it cannot move between the read and the charge.
 //
 // Atomicity is the point. filled_quantity is a denormalised summary of this
 // ledger (see migration 000003), so a trade row written without its order
 // update leaves the two permanently disagreeing — and a debited buyer beside an
 // uncredited seller is money destroyed.
 func (store *TradeStore) Settle(ctx context.Context, eventID int64, trade models.Trade,
-	baseCurrency, quoteCurrency string, quoteAmount int64) (int64, error) {
+	baseCurrency, quoteCurrency string, cost func(prior *big.Int) (int64, error)) (int64, error) {
 
 	buyOrderID, sellOrderID := trade.RestingOrderID, trade.IncomingOrderID
 	if trade.IncomingSide == "buy" {
@@ -68,6 +70,15 @@ func (store *TradeStore) Settle(ctx context.Context, eventID int64, trade models
 	buy, sell := first, second
 	if firstID != buyOrderID {
 		buy, sell = second, first
+	}
+
+	prior, err := buyNotional(ctx, tx, buyOrderID)
+	if err != nil {
+		return 0, err
+	}
+	quoteAmount, err := cost(prior)
+	if err != nil {
+		return 0, err
 	}
 
 	// The buyer locked at their own limit, so a fill against a cheaper resting
@@ -143,6 +154,26 @@ func lockOrder(ctx context.Context, tx pgx.Tx, orderID int64) (orderLock, error)
 		FOR UPDATE
 	`, orderID).Scan(&o.userID, &o.locked, &o.remaining)
 	return o, err
+}
+
+// buyNotional is the unscaled quantity × price of every fill a buy order has had
+// so far. Summed as NUMERIC because the products can pass int64.
+func buyNotional(ctx context.Context, tx pgx.Tx, orderID int64) (*big.Int, error) {
+	var raw string
+	err := tx.QueryRow(ctx, `
+		SELECT coalesce(sum(quantity::numeric * price_each), 0)::text
+		FROM trades
+		WHERE buy_order_id = $1
+	`, orderID).Scan(&raw)
+	if err != nil {
+		return nil, err
+	}
+
+	notional, ok := new(big.Int).SetString(raw, 10)
+	if !ok {
+		return nil, fmt.Errorf("order %d: unreadable notional %q", orderID, raw)
+	}
+	return notional, nil
 }
 
 // fillOrder advances one order's filled quantity and releases part of its lock.

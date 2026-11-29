@@ -146,26 +146,6 @@ func TestDepositRejectsMalformedBody(t *testing.T) {
 	}
 }
 
-func TestUserGetHandlerRejectsNonNumericID(t *testing.T) {
-	router := &UserRouter{}
-
-	for _, id := range []string{"", "abc", "1.5", "9999999999999999999999", "1; DROP TABLE users"} {
-		t.Run("id="+id, func(t *testing.T) {
-			// The URL is a fixed placeholder: ServeMux would have extracted the
-			// path value, and some of these ids are not legal in a request line.
-			req := httptest.NewRequest(http.MethodGet, "/users/placeholder", nil)
-			req.SetPathValue("id", id)
-			rec := httptest.NewRecorder()
-
-			router.UserGetHandler(rec, req)
-
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want 400", rec.Code)
-			}
-		})
-	}
-}
-
 func TestLoginAndRegisterRejectMalformedJSON(t *testing.T) {
 	authRouter := &AuthRouter{}
 	userRouter := &UserRouter{}
@@ -273,6 +253,9 @@ func TestRouterRouteTable(t *testing.T) {
 		{http.MethodGet, "/does-not-exist", http.StatusNotFound},
 		{http.MethodPost, "/trades", http.StatusMethodNotAllowed},
 		{http.MethodDelete, "/users/me", http.StatusMethodNotAllowed},
+
+		// Looking up another user by id would expose their email to anyone.
+		{http.MethodGet, "/users/1", http.StatusMethodNotAllowed},
 	}
 
 	for _, tc := range cases {

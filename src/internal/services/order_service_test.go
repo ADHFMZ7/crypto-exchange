@@ -256,13 +256,8 @@ func TestStartWorkerAppliesRequestsToTheBook(t *testing.T) {
 		t.Fatalf("best bid = %d, want -1: the buy was fully filled", got)
 	}
 
-	level := book.LevelsSell[book.LevelMapSell[2400]]
-	resting, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatal("expected a resting sell order")
-	}
-	if resting.Shares != 60 {
-		t.Fatalf("resting shares = %d, want 60", resting.Shares)
+	if _, asks := book.Depth(1); asks[0].Shares != 60 {
+		t.Fatalf("resting shares = %d, want 60", asks[0].Shares)
 	}
 
 	// The crossing has to reach settlement, or the book has moved and the

@@ -380,6 +380,55 @@ func TestAnOrderPairTradesAndSettles(t *testing.T) {
 	}
 }
 
+// Each 1-sat fill at $50,000 is worth half a cent, so rounding every fill up
+// charged a full cent each against a lock of one cent in total.
+func TestManySmallFillsSettleWithinTheLock(t *testing.T) {
+	h := newHarness(t)
+	buyer := h.user(t, "buyer@test", 1_000_000, 0)
+	seller := h.user(t, "seller@test", 0, oneBTC)
+	ctx := context.Background()
+
+	before := h.totals(t)
+
+	for i := 0; i < 10; i++ {
+		if _, err := h.orders.CreateOrder(ctx, seller, OrderReq{
+			Market: symbol, Side: "sell", Quantity: 1, Price: 5_000_000,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buyID, err := h.orders.CreateOrder(ctx, buyer, OrderReq{
+		Market: symbol, Side: "buy", Quantity: 10, Price: 5_000_000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h.drain(t)
+	h.settle(t)
+
+	if failed, err := h.outbox.FailedCount(ctx); err != nil || failed != 0 {
+		t.Fatalf("%d ledger event(s) written off (err %v), want none", failed, err)
+	}
+	if filled, status, locked := h.order(t, buyID); filled != 10 || status != models.OrderFilled || locked != 0 {
+		t.Errorf("buy order = (filled %d, %q, locked %d), want fully filled and unlocked", filled, status, locked)
+	}
+
+	// Ten sats at $50,000 is half a cent, so the buyer pays one cent in all.
+	if available, locked := h.balance(t, buyer, "USD"); available != 1_000_000-1 || locked != 0 {
+		t.Errorf("buyer USD = (%d, %d), want (%d, 0)", available, locked, 1_000_000-1)
+	}
+	if available, _ := h.balance(t, seller, "USD"); available != 1 {
+		t.Errorf("seller USD = %d, want 1", available)
+	}
+
+	for currency, total := range before {
+		if h.totals(t)[currency] != total {
+			t.Errorf("%s total moved from %d to %d", currency, total, h.totals(t)[currency])
+		}
+	}
+}
+
 func TestAPartialFillLeavesTheRestResting(t *testing.T) {
 	h := newHarness(t)
 	buyer := h.user(t, "buyer@test", 1_000_000, 0)
@@ -466,6 +515,46 @@ func TestCancelOrderRefusesWhatIsNotYours(t *testing.T) {
 	}
 	if _, locked := h.balance(t, owner, "USD"); locked != fiftyDollars {
 		t.Error("a refused cancellation released funds")
+	}
+}
+
+// CreateOrder commits the order before queueing it, so a cancel can reach the
+// worker first. The order must then never trade.
+func TestAnOrderCancelledBeforeTheBookSeesItNeverTrades(t *testing.T) {
+	h := newHarness(t)
+	buyer := h.user(t, "buyer@test", 1_000_000, 0)
+	seller := h.user(t, "seller@test", 0, oneBTC)
+	ctx := context.Background()
+
+	if _, err := h.orders.CreateOrder(ctx, seller, OrderReq{
+		Market: symbol, Side: "sell", Quantity: oneBTC, Price: fiftyDollars,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Committed, but not yet queued.
+	buyID, err := h.wallets.PlaceOrder(ctx, buyer, "USD", fiftyDollars, oneBTC, fiftyDollars, "buy", symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.orders.CancelOrder(ctx, buyer, buyID); err != nil {
+		t.Fatal(err)
+	}
+	h.orders.RQueues[symbol] <- Request{Type: LimitBuy, OrderID: buyID, Price: fiftyDollars, Shares: oneBTC}
+
+	h.drain(t)
+	h.settle(t)
+
+	if _, status, _ := h.order(t, buyID); status != models.OrderCancelled {
+		t.Errorf("buy order status = %q, want cancelled", status)
+	}
+	if available, locked := h.balance(t, buyer, "USD"); available != 1_000_000 || locked != 0 {
+		t.Errorf("buyer USD = (%d, %d), want everything back", available, locked)
+	}
+	var trades int
+	h.pool.QueryRow(ctx, `SELECT count(*) FROM trades`).Scan(&trades)
+	if trades != 0 {
+		t.Errorf("%d trade(s) against a cancelled order", trades)
 	}
 }
 

@@ -48,6 +48,7 @@ services:
       # Must be 0.0.0.0, not localhost, or the published port is unreachable.
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: ${SERVER_PORT}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in src/.env}
     ports:
       - "8080:8080"
     restart: unless-stopped

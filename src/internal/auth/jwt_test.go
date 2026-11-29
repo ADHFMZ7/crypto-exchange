@@ -143,6 +143,21 @@ func TestTokenSignedWithAnotherSecretIsRejected(t *testing.T) {
 	}
 }
 
+// main loads .env after package init, so a secret captured at init would miss
+// it. Changing the variable mid-process must change which tokens are valid.
+func TestSecretIsReadWhenUsed(t *testing.T) {
+	t.Setenv("JWT_SECRET", "first")
+	token, err := GenerateJWT("42", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("JWT_SECRET", "second")
+	if id, ok := ValidateJWT(token); ok {
+		t.Fatalf("token signed under the old secret accepted as user %d", id)
+	}
+}
+
 func TestMalformedTokensAreRejected(t *testing.T) {
 	valid, err := GenerateJWT("42", time.Minute)
 	if err != nil {

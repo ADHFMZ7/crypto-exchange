@@ -48,12 +48,7 @@ func TestIncomingSellPartialMatch(t *testing.T) {
 
 	assertBestBid(t, ob, 2500)
 
-	level := ob.LevelsBuy[ob.LevelMapBuy[2500]]
-
-	order, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatalf("expected remaining buy order")
-	}
+	order := restingOrders(t, ob, 2500, Buy)[0]
 
 	if order.Shares != 60 {
 		t.Fatalf("expected 60 remaining shares got %d", order.Shares)
@@ -70,12 +65,7 @@ func TestSellWalksMultipleBidLevels(t *testing.T) {
 
 	assertBestBid(t, ob, 2400)
 
-	level := ob.LevelsBuy[ob.LevelMapBuy[2400]]
-
-	order, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatalf("expected remaining buy order")
-	}
+	order := restingOrders(t, ob, 2400, Buy)[0]
 
 	if order.Shares != 20 {
 		t.Fatalf("expected 20 remaining shares got %d", order.Shares)
@@ -103,12 +93,7 @@ func TestFIFOAfterPartialFill(t *testing.T) {
 
 	assertBestBid(t, ob, 2500)
 
-	level := ob.LevelsBuy[ob.LevelMapBuy[2500]]
-
-	order, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatalf("expected remaining order")
-	}
+	order := restingOrders(t, ob, 2500, Buy)[0]
 
 	if order.ID != 2 {
 		t.Fatalf("expected FIFO order 2 remaining got %d", order.ID)
@@ -119,7 +104,7 @@ func TestFIFOAfterPartialFill(t *testing.T) {
 	}
 }
 
-func TestCancelledOrderSkippedDuringMatch(t *testing.T) {
+func TestCancelledOrderDoesNotMatch(t *testing.T) {
 	ob := newTestBook()
 
 	ob.LimitBuy(1, 100, 2500)
@@ -129,12 +114,7 @@ func TestCancelledOrderSkippedDuringMatch(t *testing.T) {
 
 	assertBestAsk(t, ob, 2400)
 
-	level := ob.LevelsSell[ob.LevelMapSell[2400]]
-
-	order, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatalf("expected resting sell order")
-	}
+	order := restingOrders(t, ob, 2400, Sell)[0]
 
 	if order.Shares != 50 {
 		t.Fatalf("expected 50 shares resting got %d", order.Shares)
@@ -149,12 +129,7 @@ func TestSellRestingAfterPartialMatch(t *testing.T) {
 
 	assertBestAsk(t, ob, 2400)
 
-	level := ob.LevelsSell[ob.LevelMapSell[2400]]
-
-	order, ok := level.Orders.Peek()
-	if !ok {
-		t.Fatalf("expected resting sell order")
-	}
+	order := restingOrders(t, ob, 2400, Sell)[0]
 
 	if order.Shares != 50 {
 		t.Fatalf("expected 50 shares remaining got %d", order.Shares)

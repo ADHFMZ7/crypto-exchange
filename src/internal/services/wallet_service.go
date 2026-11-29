@@ -12,38 +12,27 @@ import (
 
 type WalletService struct {
 	WalletStore *stores.WalletStore
-	UserStore   *stores.UserStore
 
 	// Registry is what makes a deposit currency checkable rather than trusted.
 	Registry *market.Registry
 }
 
-func NewWalletService(walletStore *stores.WalletStore, userStore *stores.UserStore, registry *market.Registry) *WalletService {
+func NewWalletService(walletStore *stores.WalletStore, registry *market.Registry) *WalletService {
 	return &WalletService{
 		WalletStore: walletStore,
-		UserStore:   userStore,
 		Registry:    registry,
 	}
 }
 
 func (service *WalletService) GetWalletByUserID(ctx context.Context, userID int64) (*models.Wallet, error) {
-	// Check if user exists
-	_, err := service.UserStore.GetByID(ctx, userID)
-	if err != nil {
-		return nil, errors.New("user not found")
-	}
-
-	// Retrieve wallet
-	wallet, err := service.WalletStore.GetByUserID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	return wallet, nil
+	return service.WalletStore.GetByUserID(ctx, userID)
 }
 
-// ErrUnknownCurrency is returned for a currency the exchange does not list.
-var ErrUnknownCurrency = errors.New("unknown currency")
+var (
+	// ErrUnknownCurrency is returned for a currency the exchange does not list.
+	ErrUnknownCurrency = errors.New("unknown currency")
+	ErrZeroAmount      = errors.New("amount must be non-zero")
+)
 
 // DepositToWallet applies a signed delta to one of the user's balances — a
 // withdrawal is the same call with a negative amount.
@@ -58,7 +47,7 @@ func (service *WalletService) DepositToWallet(ctx context.Context, userID int64,
 	}
 
 	if amount == 0 {
-		return errors.New("amount must be non-zero")
+		return ErrZeroAmount
 	}
 
 	return service.WalletStore.AdjustBalance(ctx, userID, currency, amount)

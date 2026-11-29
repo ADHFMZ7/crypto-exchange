@@ -24,8 +24,16 @@ func NewServices(stores *stores.Stores, registry *market.Registry,
 
 	return &Services{
 		Users:   NewUserService(stores.Users),
-		Wallets: NewWalletService(stores.Wallets, stores.Users, registry),
+		Wallets: NewWalletService(stores.Wallets, registry),
 		Trades:  NewTradeService(stores.Users, stores.Wallets, stores.Trades, stores.Outbox, registry, SChan, hub),
 		Orders:  NewOrderService(stores.Wallets, stores.Orders, registry, SChan, hub),
 	}
+}
+
+// Stop drains the exchange: every queued order is matched and everything that
+// produces is settled before it returns. Call it once nothing can place or
+// cancel an order any more.
+func (s *Services) Stop() {
+	s.Orders.Stop()
+	s.Trades.Stop()
 }

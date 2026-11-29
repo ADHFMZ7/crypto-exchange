@@ -147,7 +147,7 @@ func (store *WalletStore) PlaceOrder(ctx context.Context,
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return -1, errors.New("Insufficient funds")
+			return -1, ErrInsufficientFunds
 		}
 		return -1, err
 	}

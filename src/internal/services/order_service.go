@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/ADHFMZ7/crypto-exchange/internal/market"
@@ -29,6 +30,8 @@ type OrderService struct {
 	// Where book changes are announced. Optional: nil means nobody is
 	// listening, which is the normal state in tests.
 	Stream *stream.Hub
+
+	workers sync.WaitGroup
 }
 
 func NewOrderService(walletStore *stores.WalletStore, orderStore *stores.OrderStore,
@@ -66,7 +69,11 @@ func NewOrderService(walletStore *stores.WalletStore, orderStore *stores.OrderSt
 	}
 
 	for _, m := range registry.Markets() {
-		go service.StartWorker(channels[m.Symbol], m.Symbol)
+		service.workers.Add(1)
+		go func() {
+			defer service.workers.Done()
+			service.StartWorker(channels[m.Symbol], m.Symbol)
+		}()
 	}
 
 	return service
@@ -91,6 +98,10 @@ func (service *OrderService) StartWorker(channel chan Request, market string) {
 	defer depth.Stop()
 
 	dirty := false
+
+	// Cancels that arrived before their order did: CreateOrder commits before
+	// it queues, so a cancel can overtake the order it names.
+	cancelledEarly := map[orderbook.OrderID]bool{}
 
 	for {
 		var request Request
@@ -121,7 +132,9 @@ func (service *OrderService) StartWorker(channel chan Request, market string) {
 		}
 
 		if request.Type == Cancel {
-			book.Cancel(id)
+			if !book.Cancel(id) {
+				cancelledEarly[id] = true
+			}
 			dirty = true
 			// Published from here, behind any fills this order already
 			// produced, so the ledger releases what is left of the lock and
@@ -131,6 +144,11 @@ func (service *OrderService) StartWorker(channel chan Request, market string) {
 				OrderID: request.OrderID,
 				Side:    request.Side,
 			}}
+			continue
+		}
+
+		if cancelledEarly[id] {
+			delete(cancelledEarly, id)
 			continue
 		}
 
@@ -210,7 +228,7 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 
 	m, ok := service.Registry.BySymbol(payload.Market)
 	if !ok {
-		return 0, errors.New("Market does not exist")
+		return 0, ErrUnknownMarket
 	}
 
 	// BTC-USD
@@ -233,7 +251,7 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 
 	req_chan, ok := service.RQueues[m.Symbol]
 	if !ok {
-		return 0, errors.New("Channel does not exist")
+		return 0, ErrUnknownMarket
 	}
 
 	order_id, err := service.WalletStore.PlaceOrder(ctx, userID, currency.Code, amount, payload.Quantity, payload.Price, payload.Side, m.Symbol)
@@ -271,13 +289,23 @@ func (service *OrderService) CreateOrder(ctx context.Context, userID int64, payl
 
 }
 
+// Stop closes every market's queue and waits until each worker has matched
+// what was already queued. Nothing may send an order after it is called.
+func (service *OrderService) Stop() {
+	for _, queue := range service.RQueues {
+		close(queue)
+	}
+	service.workers.Wait()
+}
+
 // How long to spend releasing an order the client abandoned. Short: the caller
 // is already gone, and the startup flush is the backstop if this does not land.
 const releaseTimeout = 5 * time.Second
 
-func (service *OrderService) GetOrdersByID(ctx context.Context, userID int64) (*models.Orders, error) {
+// GetOrdersByID returns the caller's orders, newest first.
+func (service *OrderService) GetOrdersByID(ctx context.Context, userID int64, limit int) (*models.Orders, error) {
 
-	orders, err := service.OrderStore.GetByUserID(ctx, userID)
+	orders, err := service.OrderStore.GetByUserID(ctx, userID, ClampLimit(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -348,24 +376,10 @@ func requestTypeFor(side string) (RequestType, error) {
 	return 0, market.ErrInvalidSide
 }
 
-// func parseOrderType(raw string) (RequestType, bool) {
-// 	switch strings.ToLower(strings.TrimSpace(raw)) {
-// 	case "limit_buy", "buy":
-// 		return LimitBuy, true
-// 	case "limit_sell", "sell":
-// 		return LimitSell, true
-// 	case "cancel":
-// 		return Cancel, true
-// 	default:
-// 		return LimitBuy, false
-// 	}
-// }
-
 // Errors the order path returns that a handler needs to tell apart, because
 // each maps to a different status code.
 var (
 	ErrUnknownMarket       = errors.New("unknown market")
-	ErrOrderNotFound       = errors.New("order not found")
 	ErrOrderNotCancellable = errors.New("order is no longer open")
 )
 

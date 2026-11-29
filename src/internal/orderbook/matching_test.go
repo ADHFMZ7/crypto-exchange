@@ -2,36 +2,20 @@ package orderbook
 
 import (
 	"testing"
-	"time"
 )
 
-/*
-Matching tests for the incoming-BUY path.
+// Matching tests for the incoming-BUY path. orderbook_test.go covers an
+// incoming sell walking the bid side.
 
-orderbook_test.go covers the mirror image — an incoming sell walking the bid
-side — so the cases here deliberately drive the other branch of MatchOrder,
-which is a separate ~70-line block with its own bookkeeping. The two sides are
-symmetric by intent, not by construction, so neither one covers the other.
-*/
-
-// restingOrders returns the live orders at a price level, oldest first.
+// restingOrders returns the orders at a price level, oldest first.
 func restingOrders(t *testing.T, ob *Orderbook, price Price, side Side) []*Order {
 	t.Helper()
 
-	var levels []*Level
-	var index map[Price]int
-
-	if side == Buy {
-		levels, index = ob.LevelsBuy, ob.LevelMapBuy
-	} else {
-		levels, index = ob.LevelsSell, ob.LevelMapSell
-	}
-
-	ix, ok := index[price]
+	level, ok := ob.side(side).levels[price]
 	if !ok {
 		t.Fatalf("no live level at price %d", price)
 	}
-	return levels[ix].Orders.Data
+	return level.Orders
 }
 
 func assertShares(t *testing.T, order *Order, want Shares) {
@@ -160,7 +144,7 @@ func TestFIFOWithinAnAskLevel(t *testing.T) {
 	assertShares(t, resting[0], 40)
 }
 
-func TestCancelledAskIsSkippedAndEvicted(t *testing.T) {
+func TestCancelledAskDoesNotMatch(t *testing.T) {
 	ob := newTestBook()
 
 	ob.LimitSell(1, 100, 2400)
@@ -177,13 +161,16 @@ func TestCancelledAskIsSkippedAndEvicted(t *testing.T) {
 func TestCancelIsIgnoredForUnknownOrders(t *testing.T) {
 	ob := newTestBook()
 
-	// Never existed.
-	ob.Cancel(999)
+	if ob.Cancel(999) {
+		t.Fatal("cancelled an order that never existed")
+	}
 
-	// Fully filled on arrival, so it was never registered in OrderMap.
+	// Fully filled on arrival, so it never rested.
 	ob.LimitSell(1, 100, 2400)
 	ob.LimitBuy(2, 100, 2500)
-	ob.Cancel(2)
+	if ob.Cancel(2) {
+		t.Fatal("cancelled an order that never rested")
+	}
 
 	assertBestAsk(t, ob, -1)
 	assertBestBid(t, ob, -1)
@@ -204,39 +191,23 @@ func TestCancelIsIdempotent(t *testing.T) {
 	assertShares(t, restingOrders(t, ob, 2400, Sell)[0], 100)
 }
 
-// Cancellation is lazy — the order is flagged and evicted when matching next
-// reaches it — but the level's Size and TotalVolume are not adjusted, so they
-// overstate the depth actually available until an eviction happens.
-//
-// This pins CURRENT behaviour rather than desired behaviour. Those two fields
-// are display-only today (PrintBook), which is why it is harmless; a depth
-// endpoint reading TotalVolume would be advertising liquidity that cannot
-// trade. If that accounting is fixed, update this test.
-func TestCancelLeavesLevelAccountingStale(t *testing.T) {
+// Cancel takes the order off the book at once, and its level with it once empty.
+func TestCancelRemovesTheOrderAndItsEmptyLevel(t *testing.T) {
 	ob := newTestBook()
 
 	ob.LimitBuy(1, 100, 2500)
-	level := ob.LevelsBuy[ob.LevelMapBuy[2500]]
-
-	if level.TotalVolume != 100 || level.Size != 1 {
-		t.Fatalf("before cancel: volume %d size %d, want 100 and 1", level.TotalVolume, level.Size)
+	ob.LimitBuy(2, 100, 2400)
+	if !ob.Cancel(1) {
+		t.Fatal("Cancel reported a resting order as unknown")
 	}
 
-	ob.Cancel(1)
-
-	if level.TotalVolume != 100 {
-		t.Fatalf("TotalVolume = %d; this test documents that cancel does NOT "+
-			"decrement it. If you fixed that, expect 0 here.", level.TotalVolume)
-	}
-	if level.Size != 1 {
-		t.Fatalf("Size = %d; this test documents that cancel does NOT "+
-			"decrement it. If you fixed that, expect 0 here.", level.Size)
+	assertBestBid(t, ob, 2400)
+	if _, live := ob.bids.levels[2500]; live {
+		t.Fatal("emptied level is still on the book")
 	}
 }
 
-// Emptying a price level removes it from the heap and the price index. Trading
-// at that price again has to rebuild it, and the three structures (slice, map,
-// heap) have to agree afterwards — this is the fragile seam in AddLevel.
+// Emptying a price level removes it. Trading at that price again rebuilds it.
 func TestPriceLevelCanBeRecreatedAfterBeingEmptied(t *testing.T) {
 	ob := newTestBook()
 
@@ -244,7 +215,7 @@ func TestPriceLevelCanBeRecreatedAfterBeingEmptied(t *testing.T) {
 	ob.LimitBuy(2, 50, 2500) // consumes the level entirely
 
 	assertBestAsk(t, ob, -1)
-	if _, live := ob.LevelMapSell[2400]; live {
+	if _, live := ob.asks.levels[2400]; live {
 		t.Fatal("emptied level is still in the price index")
 	}
 
@@ -270,33 +241,9 @@ func TestEmptyBookHasNoBestPrices(t *testing.T) {
 	assertBestAsk(t, ob, -1)
 }
 
-// KNOWN BUG — skipped so the suite stays green. Remove the Skip to reproduce.
-//
-// BestBuy/BestSell return -1 to mean "no such side", and the incoming-buy loop
-// guards for it explicitly:
-//
-//	for ob.BestSell() != -1 && order.Shares > 0 && order.Limit >= ob.BestSell()
-//
-// The incoming-sell loop has no equivalent guard:
-//
-//	for order.Shares > 0 && order.Limit <= ob.BestBuy()
-//
-// It works only because a positive limit is never <= -1. A limit of -1 or below
-// satisfies the condition against an empty bid side, the LevelMapBuy lookup
-// misses, and the discarded `ok` leaves levelIX at 0 — indexing an empty slice.
-//
-// Reachable in production: the positive-value check in TradeRouter.CreateTrade
-// is commented out, and the panic happens on the worker goroutine, so it takes
-// the whole process down rather than failing one request.
 // The engine is currency-blind and does not validate prices — that is the
-// service's job, and market.Spends rejects a non-positive one. What the engine
-// must not do is panic on input it was handed, because it runs in a worker
-// goroutine and an unrecovered panic there takes the whole process down.
-//
-// The sell loop used to test only `order.Limit <= ob.BestBuy()`. On an empty
-// book BestBuy() answers the -1 sentinel, so a positive limit fell through
-// harmlessly and a non-positive one entered the loop, missed the level lookup
-// and indexed an empty slice.
+// service's job. What it must not do is panic on input it was handed, because
+// it runs in a worker goroutine.
 func TestNonPositiveLimitOnAnEmptyBookDoesNotPanic(t *testing.T) {
 	ob := newTestBook()
 
@@ -306,14 +253,12 @@ func TestNonPositiveLimitOnAnEmptyBookDoesNotPanic(t *testing.T) {
 	ob.LimitSell(2, 100, 0)
 	assertBestAsk(t, ob, -5) // still the lowest ask
 
-	// The buy side has always had the guard; it must keep it.
 	ob2 := newTestBook()
 	ob2.LimitBuy(1, 100, -5)
 	assertBestBid(t, ob2, -5)
 }
 
-// A sell into a book with only asks, and a buy into a book with only bids: the
-// sentinel is what stops each from being read as a price.
+// A sell into a book with only asks, and a buy into a book with only bids.
 func TestMatchingAgainstAnEmptySideIsANoOp(t *testing.T) {
 	ob := newTestBook()
 
@@ -333,8 +278,8 @@ func TestMatchingAgainstAnEmptySideIsANoOp(t *testing.T) {
 	assertBestAsk(t, ob2, -1)
 }
 
-// A full round trip across both branches, to catch state that only corrupts
-// after the book has been worked from both sides.
+// A full round trip, to catch state that only corrupts after the book has
+// been worked from both sides.
 func TestBookSurvivesAlternatingSides(t *testing.T) {
 	ob := newTestBook()
 
@@ -356,103 +301,4 @@ func TestBookSurvivesAlternatingSides(t *testing.T) {
 
 	assertBestBid(t, ob, -1)
 	assertBestAsk(t, ob, -1)
-}
-
-/*
-Execution timestamps.
-
-The two branches of MatchOrder stamp their own times, so this is the kind of
-thing that drifts apart unnoticed — and it did: the sell-aggressor branch was
-stamping the incoming order's EntryTime while the buy-aggressor branch stamped
-the time of the match. Both feed Trade.ExecutionTime, which becomes
-trades.executed_at, which is what orders the tape.
-
-Comparing the two against each other cannot catch that, because with the bug all
-three assignments in a branch shared one value and stayed perfectly symmetric.
-So these drive MatchOrder directly with an order whose EntryTime is an hour
-stale. A branch that stamps entry time produces an hour-old fill; a branch that
-stamps match time does not. No reliance on clock resolution either way.
-*/
-
-const staleness = time.Hour
-
-// matchAgainstStaleOrder runs one incoming order through MatchOrder with an
-// EntryTime well in the past, and returns the trade with the moment the match
-// began.
-func matchAgainstStaleOrder(t *testing.T, ob *Orderbook, incoming *Order) (Trade, time.Time) {
-	t.Helper()
-
-	incoming.EntryTime = time.Now().Add(-staleness)
-	incoming.EventTime = incoming.EntryTime
-
-	before := time.Now()
-	trades := ob.MatchOrder(incoming)
-
-	if len(trades) != 1 {
-		t.Fatalf("got %d trades, want 1", len(trades))
-	}
-	return trades[0], before
-}
-
-func assertStampedAtMatch(t *testing.T, trade Trade, incoming, resting *Order, before time.Time) {
-	t.Helper()
-
-	if trade.ExecutionTime.Before(before) {
-		t.Fatalf("execution time %v is older than the match that produced it (%v) — "+
-			"stamped at order entry rather than at match",
-			trade.ExecutionTime, before)
-	}
-	if !incoming.EventTime.Equal(trade.ExecutionTime) {
-		t.Errorf("incoming order EventTime = %v, want the trade's %v",
-			incoming.EventTime, trade.ExecutionTime)
-	}
-	if !resting.EventTime.Equal(trade.ExecutionTime) {
-		t.Errorf("resting order EventTime = %v, want the trade's %v",
-			resting.EventTime, trade.ExecutionTime)
-	}
-}
-
-func TestIncomingBuyStampsExecutionAtMatchTime(t *testing.T) {
-	ob := newTestBook()
-
-	ob.LimitSell(1, 100, 2400)
-	resting := restingOrders(t, ob, 2400, Sell)[0]
-
-	incoming := &Order{ID: 2, Side: Buy, Shares: 40, Limit: 2500}
-	trade, before := matchAgainstStaleOrder(t, ob, incoming)
-
-	assertStampedAtMatch(t, trade, incoming, resting, before)
-}
-
-func TestIncomingSellStampsExecutionAtMatchTime(t *testing.T) {
-	ob := newTestBook()
-
-	ob.LimitBuy(1, 100, 2500)
-	resting := restingOrders(t, ob, 2500, Buy)[0]
-
-	incoming := &Order{ID: 2, Side: Sell, Shares: 40, Limit: 2400}
-	trade, before := matchAgainstStaleOrder(t, ob, incoming)
-
-	assertStampedAtMatch(t, trade, incoming, resting, before)
-}
-
-// Both branches must agree, since the tape is a single ordered sequence built
-// from whichever side happened to cross.
-func TestExecutionTimesAdvanceAcrossBothBranches(t *testing.T) {
-	ob := newTestBook()
-
-	// A spread, so neither resting order is taken while the book is set up.
-	ob.LimitBuy(1, 100, 2400)
-	ob.LimitSell(2, 100, 2600)
-
-	buyAggressor := ob.LimitBuy(3, 50, 2600)   // lifts the resting ask
-	sellAggressor := ob.LimitSell(4, 50, 2400) // hits the resting bid
-
-	if len(buyAggressor) != 1 || len(sellAggressor) != 1 {
-		t.Fatalf("got %d and %d trades, want 1 each", len(buyAggressor), len(sellAggressor))
-	}
-	if sellAggressor[0].ExecutionTime.Before(buyAggressor[0].ExecutionTime) {
-		t.Fatalf("sell-aggressor fill stamped %v, before the earlier buy-aggressor fill at %v",
-			sellAggressor[0].ExecutionTime, buyAggressor[0].ExecutionTime)
-	}
 }

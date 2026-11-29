@@ -95,7 +95,10 @@ import concurrent.futures
 import datetime
 import json
 import math
+import os
+import platform
 import random
+import subprocess
 import sys
 import threading
 import time
@@ -120,6 +123,36 @@ class ApiError(Exception):
 
 
 # ── measurement ──────────────────────────────────────────────────────────────
+
+
+def git_commit():
+    """
+    The commit this run measured, or None outside a checkout.
+
+    A latency figure belongs to a revision. Without this, a saved result is a
+    number with nothing to attach it to a month later.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if out.returncode != 0:
+        return None
+
+    commit = out.stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+        capture_output=True, text=True, timeout=5,
+    )
+    if dirty.returncode == 0 and dirty.stdout.strip():
+        commit += "-dirty"
+    return commit
 
 
 def percentile(values, p):
@@ -958,6 +991,104 @@ class Exchange:
             "cancel_seconds": cancel_elapsed,
         }
 
+    # -- machine-readable results ---------------------------------------------
+    def summary(self, probes, burst, wall):
+        """
+        The same numbers report() prints, as a dict, for --out.
+
+        Built from the same state the report_* methods read, so the two cannot
+        disagree about what happened — only about formatting. Everything that
+        would let someone reproduce or dispute a figure goes in `run`: the
+        commit, the argv, the host, the seed. A latency number without those is
+        not a claim anyone can check.
+        """
+        latency = {}
+        for label, samples in self.metrics.latency.items():
+            latency[label] = {
+                "n": len(samples),
+                "p50_ms": round(percentile(samples, 50), 2),
+                "p95_ms": round(percentile(samples, 95), 2),
+                "p99_ms": round(percentile(samples, 99), 2),
+                "max_ms": round(max(samples), 2),
+                "failures": self.metrics.failures.get(label, 0),
+            }
+
+        trades = sum(sim.trades for sim in self.sims.values())
+        lags = [lag for sim in self.sims.values() for lag in sim.lags]
+
+        final = self.holdings()
+        conservation = {}
+        for code in sorted(set(self.baseline) | set(final)):
+            before = self.baseline.get(code, 0)
+            after = final.get(code, 0)
+            conservation[code] = {
+                "before": before,
+                "after": after,
+                "delta": after - before,
+            }
+
+        return {
+            "run": {
+                "started_utc": datetime.datetime.now(datetime.timezone.utc)
+                .isoformat(timespec="seconds"),
+                "wall_seconds": round(wall, 3),
+                "commit": git_commit(),
+                "argv": sys.argv[1:],
+                "seed": self.args.seed,
+                "api": self.args.api,
+                "host": {
+                    "platform": platform.platform(),
+                    "python": platform.python_version(),
+                    "cpus": os.cpu_count(),
+                },
+                "markets": [sim.symbol for sim in self.sims.values()],
+                "accounts": len(self.traders),
+            },
+            "throughput": {
+                "http_requests": self.metrics.requests(),
+                "http_requests_per_s": round(self.metrics.requests() / wall, 2),
+                "orders_accepted": self.metrics.get("placed"),
+                "orders_rejected": self.metrics.get("rejected"),
+                "cancellations_accepted": self.metrics.get("cancelled"),
+                "cancellations_lost_to_fill": self.metrics.get("cancel_lost_race"),
+                "executions_settled": trades,
+                # Paced by --tick, so a setting rather than a finding. The burst
+                # below is the only rate here that measures the exchange.
+                "paced_orders_per_s": round(self.metrics.get("placed") / wall, 2),
+            },
+            "burst": None if burst is None else {
+                "workers": burst["workers"],
+                "requested": burst["requested"],
+                "accepted": burst["accepted"],
+                "place_seconds": round(burst["place_seconds"], 3),
+                "orders_per_s": round(
+                    burst["accepted"] / burst["place_seconds"], 1
+                ) if burst["place_seconds"] else 0,
+                "cancelled": burst["cancelled"],
+                "cancel_seconds": round(burst["cancel_seconds"], 3),
+                "cancels_per_s": round(
+                    burst["cancelled"] / burst["cancel_seconds"], 1
+                ) if burst["cancel_seconds"] else 0,
+            },
+            "latency_ms": latency,
+            "settlement": {
+                "probes": {
+                    "n": len(probes),
+                    "p50_ms": round(percentile(probes, 50), 2),
+                    "p95_ms": round(percentile(probes, 95), 2),
+                    "max_ms": round(max(probes), 2),
+                } if probes else None,
+                # Upper bound, not a server figure: it includes however long
+                # this script waited its turn before reading that market's tape.
+                "tape_visibility": {
+                    "n": len(lags),
+                    "p50_ms": round(percentile(lags, 50), 2),
+                    "p95_ms": round(percentile(lags, 95), 2),
+                } if lags else None,
+            },
+            "conservation": conservation,
+        }
+
     # -- report --------------------------------------------------------------
     def report(self, probes, burst, wall):
         rule = "─" * 78
@@ -1253,6 +1384,9 @@ def main():
     parser.add_argument("--burst-workers", type=int, default=8,
                         help="concurrent clients in the burst")
 
+    parser.add_argument("--out", default=None, metavar="PATH",
+                        help="also write the measurements to PATH as JSON")
+
     args = parser.parse_args()
     rng = random.Random(args.seed)
 
@@ -1293,7 +1427,18 @@ def main():
     except KeyboardInterrupt:
         print("\ninterrupted — summarising what happened so far", file=sys.stderr)
 
-    exchange.report(probes, burst, metrics.elapsed())
+    wall = metrics.elapsed()
+
+    # Written before the report, so an interrupted or partial run still leaves
+    # the numbers on disk rather than only on a terminal somebody will close.
+    if args.out:
+        summary = exchange.summary(probes, burst, wall)
+        with open(args.out, "w") as handle:
+            json.dump(summary, handle, indent=2, sort_keys=False)
+            handle.write("\n")
+        print(f"\nwrote {args.out}")
+
+    exchange.report(probes, burst, wall)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ package market
 import (
 	"errors"
 	"math"
+	"math/big"
 	"testing"
 )
 
@@ -221,12 +222,12 @@ func TestScale(t *testing.T) {
 	}
 }
 
-// FillNotional is the quote amount that changes hands for one fill, and the
+// FillCost with no prior fills is the quote amount for a single fill, and the
 // direction it rounds is a money decision, not a detail: settlement computes
 // this figure once and uses it twice — debiting the buyer and crediting the
 // seller — so a difference of one minor unit between the two would be money
 // created or destroyed on every trade with a remainder.
-func TestFillNotionalRoundsUpLikeTheLock(t *testing.T) {
+func TestFillCostRoundsUpLikeTheLock(t *testing.T) {
 	m := btcusd()
 
 	cases := []struct {
@@ -243,12 +244,12 @@ func TestFillNotionalRoundsUpLikeTheLock(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := m.FillNotional(tc.quantity, tc.price)
+			got, err := m.FillCost(new(big.Int), tc.quantity, tc.price)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tc.want {
-				t.Fatalf("FillNotional(%d, %d) = %d, want %d", tc.quantity, tc.price, got, tc.want)
+				t.Fatalf("FillCost(%d, %d) = %d, want %d", tc.quantity, tc.price, got, tc.want)
 			}
 		})
 	}
@@ -257,7 +258,7 @@ func TestFillNotionalRoundsUpLikeTheLock(t *testing.T) {
 // It must agree with the lock Spends took, or a buyer's releases could add up
 // to more than was ever locked and the final fill would fail against the
 // non-negative CHECK.
-func TestFillNotionalAgreesWithSpends(t *testing.T) {
+func TestFillCostAgreesWithSpends(t *testing.T) {
 	m := btcusd()
 
 	for _, quantity := range []int64{1, 999, 33_333_333, 100_000_000, 250_000_001} {
@@ -266,7 +267,7 @@ func TestFillNotionalAgreesWithSpends(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fill, err := m.FillNotional(quantity, price)
+			fill, err := m.FillCost(new(big.Int), quantity, price)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -278,22 +279,22 @@ func TestFillNotionalAgreesWithSpends(t *testing.T) {
 	}
 }
 
-func TestFillNotionalRefusesNonPositiveAmounts(t *testing.T) {
+func TestFillCostRefusesNonPositiveAmounts(t *testing.T) {
 	m := btcusd()
 
 	for _, tc := range []struct{ quantity, price int64 }{
 		{0, 100}, {100, 0}, {-1, 100}, {100, -1}, {0, 0},
 	} {
-		if _, err := m.FillNotional(tc.quantity, tc.price); !errors.Is(err, ErrNotPositive) {
-			t.Errorf("FillNotional(%d, %d) err = %v, want ErrNotPositive", tc.quantity, tc.price, err)
+		if _, err := m.FillCost(new(big.Int), tc.quantity, tc.price); !errors.Is(err, ErrNotPositive) {
+			t.Errorf("FillCost(%d, %d) err = %v, want ErrNotPositive", tc.quantity, tc.price, err)
 		}
 	}
 }
 
-func TestFillNotionalRefusesAnOverflow(t *testing.T) {
+func TestFillCostRefusesAnOverflow(t *testing.T) {
 	m := btcusd()
 
-	if _, err := m.FillNotional(1<<62, 1<<62); !errors.Is(err, ErrOverflow) {
+	if _, err := m.FillCost(new(big.Int), 1<<62, 1<<62); !errors.Is(err, ErrOverflow) {
 		t.Errorf("err = %v, want ErrOverflow", err)
 	}
 }
@@ -343,5 +344,79 @@ func TestLocksAgreesWithSpends(t *testing.T) {
 		if spent.Code != held.Code {
 			t.Fatalf("%s spends %s but locks %s", side, spent.Code, held.Code)
 		}
+	}
+}
+
+// fillAll charges a buy order fill by fill, the way settlement does.
+func fillAll(t *testing.T, m Market, quantities, prices []int64) int64 {
+	t.Helper()
+
+	prior := new(big.Int)
+	var paid int64
+	for i, quantity := range quantities {
+		cost, err := m.FillCost(prior, quantity, prices[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		paid += cost
+		prior.Add(prior, new(big.Int).Mul(big.NewInt(quantity), big.NewInt(prices[i])))
+	}
+	return paid
+}
+
+// Ten 1-sat fills at $50,000 are worth half a cent together. Rounding each up
+// alone charged ten cents against a one-cent lock.
+func TestFillCostsSumToTheRoundedTotal(t *testing.T) {
+	m := btcusd()
+
+	quantities := make([]int64, 10)
+	prices := make([]int64, 10)
+	for i := range quantities {
+		quantities[i], prices[i] = 1, 5_000_000
+	}
+
+	_, locked, err := m.Spends("buy", 10, 5_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid := fillAll(t, m, quantities, prices); paid != 1 || paid > locked {
+		t.Fatalf("paid %d for half a cent of BTC against a lock of %d, want 1", paid, locked)
+	}
+}
+
+// Fills at or below the limit, in any split, never cost more than the lock.
+func TestFillCostsNeverExceedTheLock(t *testing.T) {
+	m := btcusd()
+	const limit = int64(4_517_503)
+
+	cases := [][]int64{
+		{1, 1, 1},
+		{3, 7, 1, 1, 13},
+		{33_333_333, 33_333_333, 33_333_334},
+		{1, 99_999_999},
+	}
+	for _, quantities := range cases {
+		var total int64
+		prices := make([]int64, len(quantities))
+		for i, quantity := range quantities {
+			total += quantity
+			prices[i] = limit - int64(i%3) // some fills improve on the limit
+		}
+
+		_, locked, err := m.Spends("buy", total, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if paid := fillAll(t, m, quantities, prices); paid > locked {
+			t.Errorf("fills %v paid %d against a lock of %d", quantities, paid, locked)
+		}
+	}
+}
+
+func TestFillCostRefusesANegativePrior(t *testing.T) {
+	m := btcusd()
+
+	if _, err := m.FillCost(big.NewInt(-1), 1, 1); !errors.Is(err, ErrNotPositive) {
+		t.Errorf("err = %v, want ErrNotPositive", err)
 	}
 }

@@ -3,6 +3,7 @@ package stores
 import (
 	"context"
 	"errors"
+	"math/big"
 	"testing"
 	"time"
 
@@ -16,6 +17,11 @@ const (
 	oneBTC       = int64(100_000_000)
 	fiftyDollars = int64(5_000)
 )
+
+// flatCost charges the same amount whatever the order has filled before.
+func flatCost(amount int64) func(*big.Int) (int64, error) {
+	return func(*big.Int) (int64, error) { return amount, nil }
+}
 
 func trade(restingID, incomingID int64, side string, quantity, price int64) models.Trade {
 	return models.Trade{
@@ -52,7 +58,7 @@ func TestSettleReleasesBuyerLockWhenBalanceRowAlreadyExists(t *testing.T) {
 
 	_, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, fiftyDollars),
-		"BTC", "USD", fiftyDollars)
+		"BTC", "USD", flatCost(fiftyDollars))
 	if err != nil {
 		t.Fatalf("Settle returned %v, want nil", err)
 	}
@@ -75,7 +81,7 @@ func TestSettleFullFillMovesBothSides(t *testing.T) {
 
 	if _, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, fiftyDollars),
-		"BTC", "USD", fiftyDollars); err != nil {
+		"BTC", "USD", flatCost(fiftyDollars)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,7 +131,7 @@ func TestSettleCreatesBalanceRowForACurrencyNeverHeld(t *testing.T) {
 
 	if _, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, fiftyDollars),
-		"BTC", "USD", fiftyDollars); err != nil {
+		"BTC", "USD", flatCost(fiftyDollars)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -154,7 +160,7 @@ func TestSettlePartialFillLeavesOrdersOpen(t *testing.T) {
 
 	if _, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", half, fiftyDollars),
-		"BTC", "USD", halfCost); err != nil {
+		"BTC", "USD", flatCost(halfCost)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -195,7 +201,7 @@ func TestSettleRefundsPriceImprovementOnTheFinalFill(t *testing.T) {
 
 	if _, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, executionPrice),
-		"BTC", "USD", executionPrice); err != nil {
+		"BTC", "USD", flatCost(executionPrice)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,7 +238,7 @@ func TestSettleConservesValue(t *testing.T) {
 
 	if _, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, fiftyDollars),
-		"BTC", "USD", fiftyDollars); err != nil {
+		"BTC", "USD", flatCost(fiftyDollars)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -261,7 +267,7 @@ func TestSettleRollsBackEverythingOnFailure(t *testing.T) {
 	// Twice the order quantity.
 	_, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC*2, fiftyDollars),
-		"BTC", "USD", fiftyDollars*2)
+		"BTC", "USD", flatCost(fiftyDollars*2))
 	if err == nil {
 		t.Fatal("Settle accepted a fill larger than the order")
 	}
@@ -296,7 +302,7 @@ func TestSettleRejectsDebitOfAMissingBalance(t *testing.T) {
 
 	_, err := store.Settle(context.Background(), NoEvent,
 		trade(sellOrder, buyOrder, "buy", oneBTC, fiftyDollars),
-		"BTC", "USD", fiftyDollars)
+		"BTC", "USD", flatCost(fiftyDollars))
 	if !errors.Is(err, ErrNoBalance) {
 		t.Fatalf("Settle err = %v, want ErrNoBalance", err)
 	}
