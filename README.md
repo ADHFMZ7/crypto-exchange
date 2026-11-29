@@ -16,7 +16,10 @@ POSTGRES_PASSWORD=postgres
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/crypto_exchange?sslmode=disable
 SERVER_HOST=127.0.0.1
 SERVER_PORT=8080
+JWT_SECRET=replace-with-output-of-openssl-rand-hex-32
 ```
+
+The API will not start without `JWT_SECRET`.
 
 `DATABASE_URL` is for host-side tools — `psql`, `go run ./cmd/main.go`. The
 containers build their own URL from the `POSTGRES_*` vars, because inside the

@@ -31,16 +31,11 @@ type Claims struct {
 	Exp int64  `json:"exp"`
 }
 
-// jwtSecret is read from the environment variable JWT_SECRET. If not set,
-// a non-production default is used. Make sure to set a strong secret in
-// production.
-var jwtSecret = func() []byte {
-	s := os.Getenv("JWT_SECRET")
-	if s == "" {
-		s = "dev-secret-change-me"
-	}
-	return []byte(s)
-}()
+// jwtSecret is read on every use rather than once at package init, which runs
+// before main loads .env. main refuses to start when it is unset.
+func jwtSecret() []byte {
+	return []byte(os.Getenv("JWT_SECRET"))
+}
 
 // GenerateJWT returns a signed JWT for the given user id. ttl is optional
 // (use 0 for the default TTL).
@@ -128,7 +123,7 @@ func ValidateJWT(authHeader string) (int64, bool) {
 
 func sign(data []byte) []byte {
 	// sign produces HMAC-SHA256 signature for the given data using jwtSecret.
-	mac := hmac.New(sha256.New, jwtSecret)
+	mac := hmac.New(sha256.New, jwtSecret())
 	mac.Write(data)
 	return mac.Sum(nil)
 }

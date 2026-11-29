@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/ADHFMZ7/crypto-exchange/config"
 	"github.com/ADHFMZ7/crypto-exchange/internal/api"
@@ -19,6 +20,10 @@ func main() {
 
 	config := config.New()
 
+	if os.Getenv("JWT_SECRET") == "" {
+		log.Fatal("JWT_SECRET is not set; refusing to sign tokens with a guessable key")
+	}
+
 	dbpool, err := db.NewPool(config.DB.URL)
 	if err != nil {
 		log.Fatalf("Unable to create connection pool: %v\n", err)
@@ -26,7 +31,10 @@ func main() {
 	defer dbpool.Close()
 
 	currencies, markets := market.Default()
-	registry, _ := market.NewMarketRegistry(currencies, markets)
+	registry, err := market.NewMarketRegistry(currencies, markets)
+	if err != nil {
+		log.Fatalf("invalid market listing: %v\n", err)
+	}
 	SChan := make(chan models.LedgerEvent, 1024)
 
 	// The live feed. Settlement announces executions onto it, the matching
