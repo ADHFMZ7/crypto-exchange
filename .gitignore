@@ -34,6 +34,9 @@ go.work.sum
 
 # macOS
 .DS_Store
+
+# Python
+__pycache__/
 docs/api-todos.md
 docs/design/markets-and-currencies.md
 
