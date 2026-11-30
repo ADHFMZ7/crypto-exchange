@@ -32,6 +32,9 @@ echo "pre-push: go vet"
 echo "pre-push: go test"
 (cd src && go test ./...)
 
+echo "pre-push: script tests"
+python3 -m unittest discover -q scripts
+
 if [ -d frontend/node_modules ]; then
 	echo "pre-push: tsc"
 	(cd frontend && npx tsc -b)
