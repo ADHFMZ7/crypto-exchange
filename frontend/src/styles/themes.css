@@ -1,0 +1,66 @@
+/*
+ * The look: a flat, dense trading terminal. Neutral blacks, amber for action,
+ * square corners, hairline borders, no shadows, monospace throughout so every
+ * column of numbers lines up. Colours have a dark and a light variant; shape
+ * and type are shared.
+ */
+
+:root {
+  --bg: #000000;
+  --panel: #0a0a0a;
+  --muted: #151515;
+  --border: #262626;
+  --text: #e8e8e8;
+  --muted-text: #7a7a7a;
+  --accent: #f5a524;
+  --accent-strong: #e09112;
+  --button-text: #120c00;
+  --success: #16c784;
+  --danger: #ea3943;
+  --warning: #f5a524;
+
+  /* Surfaces */
+  --radius: 2px;
+  --radius-inner: 2px;
+  --radius-control: 2px;
+  --radius-pill: 2px;
+  --shadow: none;
+  --panel-border: var(--border);
+  --panel-padding: 14px;
+  --gap: 10px;
+  --hover-lift: 0px;
+  --eyebrow-bg: transparent;
+  --eyebrow-border: transparent;
+  --eyebrow-padding: 0;
+
+  /* Type */
+  --font-body: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-heading: var(--font-body);
+  --font-mono: var(--font-body);
+  --font-size: 13px;
+  --title-size: 14px;
+  --title-weight: 600;
+  --title-tracking: 0.02em;
+  --eyebrow-case: uppercase;
+  --eyebrow-size: 11px;
+  --eyebrow-tracking: 0.1em;
+}
+
+:root[data-theme="light"] {
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --muted: #f5f5f5;
+  --border: #d9d9d9;
+  --text: #0a0a0a;
+  --muted-text: #666666;
+  --accent: #c27400;
+  --accent-strong: #a86400;
+  --button-text: #ffffff;
+  --success: #0a9e63;
+  --danger: #d1242f;
+  --warning: #a86400;
+}
+
+body {
+  font-variant-numeric: tabular-nums;
+}

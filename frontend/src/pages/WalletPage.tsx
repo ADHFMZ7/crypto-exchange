@@ -111,7 +111,7 @@ export const WalletPage: React.FC = () => {
   const totalLocked = balances.reduce((sum, b) => sum + toAmount(b.locked), 0n);
 
   return (
-    <div className="grid" style={{ gap: 18 }}>
+    <div className="grid">
       <SourcedPanel
         eyebrow="Wallet"
         title="Balances"

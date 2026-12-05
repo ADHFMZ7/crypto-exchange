@@ -43,11 +43,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 key={link.to}
                 to={link.to}
                 end={Boolean(link.end)}
-                className={({ isActive }) => `pill${isActive ? " " : ""}`}
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? "rgba(34, 211, 238, 0.12)" : undefined,
-                  borderColor: isActive ? "var(--accent)" : "var(--border)"
-                })}
+                className={({ isActive }) => `pill${isActive ? " nav-link-active" : ""}`}
               >
                 {link.label}
               </NavLink>

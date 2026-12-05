@@ -73,14 +73,14 @@ const App: React.FC = () => {
   return (
     <ThemeProvider>
       <DeveloperProvider>
-      <ReferenceProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <RoutedApp />
-          </BrowserRouter>
-        </AuthProvider>
-      </ReferenceProvider>
-    </DeveloperProvider>
+        <ReferenceProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <RoutedApp />
+            </BrowserRouter>
+          </AuthProvider>
+        </ReferenceProvider>
+      </DeveloperProvider>
     </ThemeProvider>
   );
 };
