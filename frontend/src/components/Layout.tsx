@@ -3,7 +3,6 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import { useTheme } from "../hooks/useTheme";
-import { StylePicker } from "./StylePicker";
 
 type LayoutProps = {
   children: React.ReactNode;
@@ -124,7 +123,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       </header>
 
       <main className={filling ? "app-main-fill" : undefined}>{children}</main>
-      <StylePicker />
     </div>
   );
 };

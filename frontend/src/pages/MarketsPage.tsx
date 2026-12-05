@@ -68,7 +68,7 @@ export const MarketsPage: React.FC = () => {
   };
 
   return (
-    <div className="grid" style={{ gap: 18 }}>
+    <div className="grid">
       <SourcedPanel
         eyebrow="Reference"
         title="Currencies"

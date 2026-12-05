@@ -6,7 +6,6 @@ import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { ReferenceProvider } from "./hooks/useReference";
 import { DeveloperProvider } from "./hooks/useDeveloperMode";
 import { ThemeProvider } from "./hooks/useTheme";
-import { StyleProvider } from "./hooks/useStyle";
 import { AuthPage } from "./pages/AuthPage";
 import { MarketsPage } from "./pages/MarketsPage";
 import { CreateTradePage } from "./pages/CreateTradePage";
@@ -73,17 +72,15 @@ const RoutedApp: React.FC = () => {
 const App: React.FC = () => {
   return (
     <ThemeProvider>
-      <StyleProvider>
-        <DeveloperProvider>
-          <ReferenceProvider>
-            <AuthProvider>
-              <BrowserRouter>
-                <RoutedApp />
-              </BrowserRouter>
-            </AuthProvider>
-          </ReferenceProvider>
-        </DeveloperProvider>
-      </StyleProvider>
+      <DeveloperProvider>
+        <ReferenceProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <RoutedApp />
+            </BrowserRouter>
+          </AuthProvider>
+        </ReferenceProvider>
+      </DeveloperProvider>
     </ThemeProvider>
   );
 };
