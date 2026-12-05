@@ -94,7 +94,7 @@ export const SourcedPanel: React.FC<PanelProps> = ({
     <section className={`panel${provenance}${fill ? " panel-fill" : ""}`}>
       <div className="headline">
         <div>
-          {eyebrow && <div className="tag">{eyebrow}</div>}
+          {eyebrow && <div className="eyebrow">{eyebrow}</div>}
           <h2 className="panel-title">{title}</h2>
         </div>
         <div className="inline-actions">

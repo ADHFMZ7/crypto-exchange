@@ -1,0 +1,271 @@
+/*
+ * The look is three independent axes, set as attributes on <html>, so pieces
+ * from different looks can be combined:
+ *
+ *   data-palette   colours, with a dark and a light variant each
+ *   data-surface   panel shape: radius, shadow, borders, density
+ *   data-type      typefaces and heading treatment
+ *
+ * "original" on every axis is how the app looked before the options existed.
+ */
+
+/* ── Palettes ─────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-palette="original"] {
+  --bg: #0d1117;
+  --panel: #0f1720;
+  --muted: #1c2530;
+  --border: #1f2a36;
+  --text: #e4e7ec;
+  --muted-text: #8b95a3;
+  --accent: #5ab0ff;
+  --accent-strong: #3896f3;
+  --button-text: #06111d;
+  --success: #33c27f;
+  --danger: #ef6a6a;
+  --warning: #e0a33e;
+}
+
+:root[data-theme="light"],
+:root[data-palette="original"][data-theme="light"] {
+  --bg: #f6f8fb;
+  --panel: #ffffff;
+  --muted: #eef2f7;
+  --border: #d5dde7;
+  --text: #0f172a;
+  --muted-text: #4b5563;
+  --accent: #2b7de9;
+  --accent-strong: #1f6ed8;
+  --button-text: #f6f8fb;
+  --success: #1f9d63;
+  --danger: #d24343;
+  --warning: #a86a12;
+}
+
+/* Terminal: true neutral blacks, amber for action, vivid green and red. */
+:root[data-palette="terminal"] {
+  --bg: #000000;
+  --panel: #0a0a0a;
+  --muted: #151515;
+  --border: #262626;
+  --text: #e8e8e8;
+  --muted-text: #7a7a7a;
+  --accent: #f5a524;
+  --accent-strong: #e09112;
+  --button-text: #120c00;
+  --success: #16c784;
+  --danger: #ea3943;
+  --warning: #f5a524;
+}
+
+:root[data-palette="terminal"][data-theme="light"] {
+  --bg: #f2f2f2;
+  --panel: #ffffff;
+  --muted: #f5f5f5;
+  --border: #d9d9d9;
+  --text: #0a0a0a;
+  --muted-text: #666666;
+  --accent: #c27400;
+  --accent-strong: #a86400;
+  --button-text: #ffffff;
+  --success: #0a9e63;
+  --danger: #d1242f;
+  --warning: #a86400;
+}
+
+/* Paper: warm neutrals, ink text, a deep teal accent. */
+:root[data-palette="paper"] {
+  --bg: #171512;
+  --panel: #201d19;
+  --muted: #2a2621;
+  --border: #36312a;
+  --text: #ede6db;
+  --muted-text: #a39a8c;
+  --accent: #4fb6a5;
+  --accent-strong: #3a9d8d;
+  --button-text: #0d1a18;
+  --success: #6dbb7a;
+  --danger: #e07a5f;
+  --warning: #d9a441;
+}
+
+:root[data-palette="paper"][data-theme="light"] {
+  --bg: #f4efe6;
+  --panel: #fffdf9;
+  --muted: #f0e9dd;
+  --border: #e2d8c7;
+  --text: #2b2620;
+  --muted-text: #73695c;
+  --accent: #1f7a6d;
+  --accent-strong: #17655a;
+  --button-text: #fffdf9;
+  --success: #3d8b4a;
+  --danger: #b5462d;
+  --warning: #9a6a12;
+}
+
+/* Slate: cool greys with no blue cast, violet accent. */
+:root[data-palette="slate"] {
+  --bg: #111113;
+  --panel: #18181b;
+  --muted: #212125;
+  --border: #2c2c31;
+  --text: #ececef;
+  --muted-text: #8e8e96;
+  --accent: #8b7cf6;
+  --accent-strong: #7564f0;
+  --button-text: #ffffff;
+  --success: #3fb68b;
+  --danger: #ff5c71;
+  --warning: #e5a50a;
+}
+
+:root[data-palette="slate"][data-theme="light"] {
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --muted: #f4f4f5;
+  --border: #e4e4e7;
+  --text: #18181b;
+  --muted-text: #71717a;
+  --accent: #6d5ae6;
+  --accent-strong: #5b47d6;
+  --button-text: #ffffff;
+  --success: #138a5e;
+  --danger: #dc2f48;
+  --warning: #a16207;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-surface="original"] {
+  --radius: 16px;
+  --radius-inner: 12px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  --panel-border: var(--border);
+  --panel-padding: 20px;
+  --gap: 18px;
+  --hover-lift: -1px;
+  --eyebrow-bg: var(--muted);
+  --eyebrow-border: var(--border);
+  --eyebrow-padding: 6px 10px;
+}
+
+/* Flat and dense: hairlines, square corners, nothing floats. */
+:root[data-surface="terminal"] {
+  --radius: 2px;
+  --radius-inner: 2px;
+  --radius-control: 2px;
+  --radius-pill: 2px;
+  --shadow: none;
+  --panel-border: var(--border);
+  --panel-padding: 14px;
+  --gap: 10px;
+  --hover-lift: 0px;
+  --eyebrow-bg: transparent;
+  --eyebrow-border: transparent;
+  --eyebrow-padding: 0;
+}
+
+/* No outlines at all: panels are separated by tone against the page. */
+:root[data-surface="paper"] {
+  --radius: 14px;
+  --radius-inner: 10px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --shadow: none;
+  --panel-border: transparent;
+  --panel-padding: 26px;
+  --gap: 22px;
+  --hover-lift: 0px;
+  --eyebrow-bg: transparent;
+  --eyebrow-border: transparent;
+  --eyebrow-padding: 0;
+}
+
+/* One quiet border, modest corners, no shadow. */
+:root[data-surface="slate"] {
+  --radius: 10px;
+  --radius-inner: 8px;
+  --radius-control: 8px;
+  --radius-pill: 6px;
+  --shadow: none;
+  --panel-border: var(--border);
+  --panel-padding: 18px;
+  --gap: 14px;
+  --hover-lift: 0px;
+  --eyebrow-bg: var(--muted);
+  --eyebrow-border: transparent;
+  --eyebrow-padding: 3px 8px;
+}
+
+/* Paper relies on tone, which a pure-white light panel on a light page lacks. */
+:root[data-surface="paper"][data-theme="light"] .panel {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 50%, transparent);
+}
+
+/* ── Type ─────────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-type="original"] {
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-size: 16px;
+  --title-size: 20px;
+  --title-weight: 700;
+  --title-tracking: 0;
+  --eyebrow-case: uppercase;
+  --eyebrow-size: 12px;
+  --eyebrow-tracking: 0.04em;
+}
+
+/* Monospace throughout: every column of numbers lines up. */
+:root[data-type="terminal"] {
+  --font-body: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-heading: var(--font-body);
+  --font-mono: var(--font-body);
+  --font-size: 13px;
+  --title-size: 14px;
+  --title-weight: 600;
+  --title-tracking: 0.02em;
+  --eyebrow-case: uppercase;
+  --eyebrow-size: 11px;
+  --eyebrow-tracking: 0.1em;
+}
+
+/* Serif headings over a plain sans body. */
+:root[data-type="paper"] {
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --font-size: 15px;
+  --title-size: 26px;
+  --title-weight: 500;
+  --title-tracking: -0.01em;
+  --eyebrow-case: none;
+  --eyebrow-size: 13px;
+  --eyebrow-tracking: 0;
+}
+
+/* System sans, tighter, with tabular figures so prices stop jittering. */
+:root[data-type="slate"] {
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-size: 14px;
+  --title-size: 16px;
+  --title-weight: 600;
+  --title-tracking: -0.01em;
+  --eyebrow-case: uppercase;
+  --eyebrow-size: 11px;
+  --eyebrow-tracking: 0.06em;
+}
+
+:root[data-type="slate"] body,
+:root[data-type="terminal"] body {
+  font-variant-numeric: tabular-nums;
+}

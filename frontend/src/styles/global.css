@@ -1,32 +1,4 @@
-:root {
-  --bg: #0d1117;
-  --panel: #0f1720;
-  --muted: #1c2530;
-  --border: #1f2a36;
-  --text: #e4e7ec;
-  --muted-text: #8b95a3;
-  --accent: #5ab0ff;
-  --accent-strong: #3896f3;
-  --button-text: #06111d;
-  --success: #33c27f;
-  --danger: #ef6a6a;
-  --warning: #e0a33e;
-}
-
-:root[data-theme="light"] {
-  --bg: #f6f8fb;
-  --panel: #ffffff;
-  --muted: #eef2f7;
-  --border: #d5dde7;
-  --text: #0f172a;
-  --muted-text: #4b5563;
-  --accent: #2b7de9;
-  --accent-strong: #1f6ed8;
-  --button-text: #f6f8fb;
-  --success: #1f9d63;
-  --danger: #d24343;
-  --warning: #a86a12;
-}
+/* Colours, shapes and type are tokens set in themes.css. */
 
 * {
   box-sizing: border-box;
@@ -37,7 +9,8 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
+  font-size: var(--font-size);
   line-height: 1.6;
 }
 
@@ -54,15 +27,15 @@ a {
 
 .panel {
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: var(--panel-padding);
+  box-shadow: var(--shadow);
 }
 
 .grid {
   display: grid;
-  gap: 16px;
+  gap: var(--gap);
 }
 
 /*
@@ -94,6 +67,7 @@ a {
 }
 
 .brand {
+  font-family: var(--font-heading);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -102,7 +76,7 @@ button {
   background: var(--accent);
   color: var(--button-text);
   border: 1px solid var(--accent-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   padding: 10px 16px;
   font-weight: 600;
   cursor: pointer;
@@ -111,7 +85,7 @@ button {
 }
 
 button:hover {
-  transform: translateY(-1px);
+  transform: translateY(var(--hover-lift));
   background: var(--accent-strong);
   border-color: var(--accent-strong);
 }
@@ -127,7 +101,7 @@ input,
 select {
   width: 100%;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--muted);
   color: var(--text);
@@ -144,7 +118,7 @@ select {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
   border: 1px solid var(--border);
   font-size: 12px;
@@ -168,7 +142,7 @@ select {
 .card {
   background: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-inner);
   padding: 14px 16px;
 }
 
@@ -180,7 +154,7 @@ select {
 }
 
 .pill {
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   padding: 8px 12px;
   background: var(--muted);
   border: 1px solid var(--border);
@@ -225,7 +199,10 @@ select {
 
 .panel-title {
   margin: 4px 0 0;
-  font-size: 20px;
+  font-family: var(--font-heading);
+  font-size: var(--title-size);
+  font-weight: var(--title-weight);
+  letter-spacing: var(--title-tracking);
 }
 
 .source-badge {
@@ -234,7 +211,7 @@ select {
 }
 
 .source-endpoint {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   text-transform: none;
   letter-spacing: 0;
@@ -276,7 +253,7 @@ select {
   font-size: 14px;
   line-height: 1.5;
   color: var(--muted-text);
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   padding: 10px 12px;
   margin-bottom: 14px;
   background: var(--muted);
@@ -296,10 +273,10 @@ select {
 
 .source-note code,
 .table code {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   padding: 1px 5px;
-  border-radius: 6px;
+  border-radius: calc(var(--radius-inner) * 0.6);
   background: var(--panel);
   border: 1px solid var(--border);
 }
@@ -315,7 +292,7 @@ select {
 .leg {
   background: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-inner);
   padding: 11px 14px;
 }
 
@@ -373,7 +350,7 @@ select {
   gap: 12px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: color-mix(in srgb, var(--accent) 8%, var(--muted));
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
   font-size: 14px;
@@ -511,13 +488,13 @@ select {
 }
 
 .market-last-price {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 22px;
   font-weight: 600;
 }
 
 .market-change {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -535,7 +512,7 @@ select {
 }
 
 .market-stat-value {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
 }
 
@@ -555,14 +532,14 @@ select {
   gap: 8px;
   background: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   padding: 4px;
 }
 
 .side-option {
   flex: 1 1 0;
   padding: 9px 0;
-  border-radius: 9px;
+  border-radius: calc(var(--radius-control) * 0.75);
   background: transparent;
   border: none;
   color: var(--muted-text);
@@ -656,7 +633,7 @@ label.leg {
 .percentage {
   flex: 1 1 0;
   padding: 7px 0;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   background: var(--muted);
   border: 1px solid var(--border);
   color: var(--muted-text);
@@ -732,7 +709,7 @@ label.leg {
   align-items: center;
   gap: 7px;
   padding: 6px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -774,4 +751,210 @@ label.leg {
   .stream-live .stream-dot {
     animation: none;
   }
+}
+
+/* ── Panel eyebrow and navigation ─────────────────────────────────────── */
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--eyebrow-padding);
+  border-radius: var(--radius-pill);
+  background: var(--eyebrow-bg);
+  border: 1px solid var(--eyebrow-border);
+  color: var(--muted-text);
+  font-size: var(--eyebrow-size);
+  text-transform: var(--eyebrow-case);
+  letter-spacing: var(--eyebrow-tracking);
+}
+
+.nav-link-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--muted));
+}
+
+/* ── Candlestick chart ────────────────────────────────────────────────── */
+
+.chart-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.segment {
+  background: transparent;
+  border: none;
+  color: var(--muted-text);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: calc(var(--radius-control) * 0.7);
+}
+
+.segment:hover {
+  transform: none;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.segment-on,
+.segment-on:hover {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.candle-chart {
+  position: relative;
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.candle-chart svg {
+  display: block;
+}
+
+.candle-legend {
+  display: flex;
+  min-height: 20px;
+  margin-bottom: 4px;
+  gap: 14px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.candle-grid {
+  stroke: var(--border);
+  stroke-dasharray: 2 4;
+}
+
+.candle-axis {
+  fill: var(--muted-text);
+  font-size: 11px;
+}
+
+.candle-hover {
+  fill: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.candle-up {
+  stroke: var(--success);
+  fill: var(--success);
+}
+
+.candle-down {
+  stroke: var(--danger);
+  fill: var(--danger);
+}
+
+.candle-up rect:not(.candle-last-tag),
+.candle-down rect:not(.candle-last-tag) {
+  stroke: none;
+}
+
+.candle-volume {
+  opacity: 0.35;
+}
+
+.candle-last-line {
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.candle-last-tag {
+  stroke: none;
+}
+
+.candle-last-text {
+  fill: var(--button-text);
+  stroke: none;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ── Style picker ─────────────────────────────────────────────────────────
+   A design-review tool: three axes that can be mixed. Sits above everything,
+   outside the themed surface rules, so it looks the same whatever is picked. */
+
+.style-picker {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.style-picker-toggle,
+.style-picker-toggle:hover {
+  border-radius: 999px;
+  padding: 8px 14px;
+  transform: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.style-picker-card {
+  width: 340px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.style-picker-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.style-picker-label {
+  color: var(--muted-text);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.style-picker .segmented {
+  border-radius: 7px;
+}
+
+.style-picker .segment {
+  flex: 1 1 0;
+  font-size: 12px;
+  border-radius: 5px;
+  padding: 5px 0;
+  font-family: inherit;
+}
+
+.style-picker-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.style-picker-presets button,
+.style-picker-presets button:hover {
+  padding: 6px 0;
+  font-size: 12px;
+  border-radius: 6px;
+  transform: none;
+  font-family: inherit;
 }
